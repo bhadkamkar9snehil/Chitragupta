@@ -509,6 +509,11 @@ var ops = app.MapGroup("/api/ops");
 ops.MapGet("/overview", Ops.Overview);
 ops.MapGet("/runs", (string? q) => Ops.Runs(q));
 ops.MapGet("/runs/{id}", async (string id) => await Ops.Run(id) is { } r ? Results.Ok(r) : Results.NotFound());
+ops.MapGet("/runs/{id}/trace", async (string id, HttpResponse response) =>
+{
+    response.Headers.CacheControl = "no-store";
+    return await Ops.Trace(id) is { } trace ? Results.Ok(trace) : Results.NotFound();
+});
 ops.MapGet("/live", async (string? runId, DateTime? since) =>
 {
     var run = string.IsNullOrEmpty(runId) ? await Ops.LiveRun() : (await Ops.Runs(null)).FirstOrDefault(r => r["ID"]?.ToString()?.Equals(runId, StringComparison.OrdinalIgnoreCase) == true);

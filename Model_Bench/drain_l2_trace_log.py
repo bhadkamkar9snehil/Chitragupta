@@ -50,7 +50,9 @@ def usage_payload_for_event(event):
     explicit so a later normalized table/view can lift them losslessly.
     """
     usage = dict(event.get("usage") or {})
-    for key in ("profile_name", "ttft_ms", "api_duration_ms"):
+    for key in ("profile_name", "ttft_ms", "api_duration_ms", "finish_reason",
+                "history_messages_dropped", "assistant_tool_call_count", "assistant_content_chars",
+                "status_code", "retry_count", "retryable"):
         value = event.get(key)
         if value is not None:
             usage[key] = value

@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 
 namespace L1Api;
 
-public static class Ops
+public static partial class Ops
 {
     const string RunSelect = """
         SELECT TOP {0} r.ID, r.TicketID, c.TicketNo, c.BriefDetails, c.FirstLastName, r.AttemptNo, r.ProcessStatus, r.IsActive,

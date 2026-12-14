@@ -157,6 +157,18 @@ Demand calendar (requests per day, busiest day highlighted). Tickets, conversati
 
 #### Runtime logs and Settings
 - **Runtime logs** tails the JSONL call trace and observer events the engine writes.
+- **Open trace** on a run or choose **L2 investigations → Trace** for the full run timeline.
+  Select a bar to inspect the recorded fields. Search by action ID, tool or model. Problems
+  includes rejected calls, retries, incomplete pairs and failures. Times are shown in IST.
+  Active runs refresh every four seconds. Pause freezes the view. Pending sync means an event
+  is in the local outbox and has not yet appeared in SQL. The console marks partial data.
+- **Export OTLP** downloads a metadata-only OTLP/HTTP JSON snapshot for the entire run,
+  independent of filters. It includes worker and turn groups where recorded, timings,
+  token counts and model/tool identifiers. It excludes SQL text, ticket bodies, arguments,
+  results and error bodies. It does not connect to a collector or send data externally.
+- After building the console, run `python tests/console_trace_smoke.py` with Playwright
+  and Chromium installed to check navigation, responsive layouts, filtering, large runs,
+  following and export without connecting to live services.
 - **Settings** holds the L1 writer model (OpenAI-compatible: LM Studio, Ollama, OpenAI, Gemini, Groq, OpenRouter; or Anthropic, or the Codex CLI for a ChatGPT plan), GBrain knowledge, the helpdesk name, greeting and **accent colour**, and the embed snippet.
 
 ![Settings](docs/screenshots/console-settings.png)

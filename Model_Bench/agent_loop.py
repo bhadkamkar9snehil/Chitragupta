@@ -16,6 +16,7 @@ import re
 import sys
 import time
 import urllib.error
+from uuid import uuid4
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Callable
@@ -187,21 +188,36 @@ def run(card_id: str) -> int:
     ctx.fire("on_session_start", **ids, model=cfg["model"], platform="cli",
              provider=cfg["protocol"], base_url=cfg["base_url"])
     nudges = 0
+    outcome = "crashed"
+    session_start = time.monotonic()
+    def retry(attempt, code, delay):
+        ctx.fire("worker_event", **ids, event_type="model_retry", status="retry",
+                 result={"attempt": attempt, "http_status": code, "delay_ms": delay * 1000})
+
     try:
         for _turn in range(cfg["max_turns"]):
             ids["turn_id"] = str(_turn + 1)
+            ids["api_request_id"] = str(uuid4())
             injected = [r["context"] for r in ctx.fire("pre_llm_call", **ids, user_message=card["body"], model=cfg["model"])
                         if isinstance(r, dict) and r.get("context")]
             sent = messages if not injected else [{**messages[0], "content": messages[0]["content"] + "\n\n" + "\n".join(injected)}] + messages[1:]
             sent, dropped = fit_history(sent, tools, cfg)
             started = time.time()
-            msg, calls, finish, usage = chat(cfg, sent, tools)
+            ctx.fire("worker_event", **ids, event_type="pre_api_request", status="running",
+                     model=cfg["model"], provider=cfg["protocol"],
+                     args={"messages": len(sent), "history_messages_dropped": dropped,
+                           "tools": [t["function"]["name"] for t in tools],
+                           "context_length": cfg["context_length"], "max_tokens": cfg["max_tokens"]})
+            msg, calls, finish, usage = chat(cfg, sent, tools, on_retry=retry)
             ctx.fire("post_api_request", **ids, model=cfg["model"], provider=cfg["protocol"], started_at=started,
                      api_duration=time.time() - started, usage=usage, history_messages_dropped=dropped,
-                     finish_reason=finish, assistant_content_chars=len(msg["content"]), assistant_tool_call_count=len(calls))
+                     finish_reason=finish, assistant_content_chars=len(msg["content"]), assistant_tool_call_count=len(calls),
+                     requested_tools=[{"name": c["function"]["name"], "call_id": c["id"]} for c in calls])
             messages.append(msg)
             if not calls:
                 nudges += 1
+                ctx.fire("worker_event", **ids, event_type="no_tool_selected", status="retry",
+                         result={"consecutive": nudges, "limit": MAX_NUDGES})
                 if nudges > MAX_NUDGES:
                     break
                 messages.append({"role": "user", "content": "The card is still running. Use the appropriate "
@@ -212,13 +228,17 @@ def run(card_id: str) -> int:
             if len(calls) > 8 or (len(calls) > 1 and set(names) & (_TERMINAL | {"xstudio_submit_proposal"})):
                 error = json.dumps({"ok": False, "code": "invalid_batch", "retry_same_call": False,
                                     "error": "No calls executed. Submit a decision alone or at most eight reads."})
+                ctx.fire("worker_event", **ids, event_type="batch_rejected", status="blocked",
+                         args={"tools": names}, result=json.loads(error))
                 messages.extend({"role": "tool", "tool_call_id": c["id"], "content": error} for c in calls)
                 continue
             for call in calls:
                 result = _execute(ctx, call, ids)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
                 if ctx.state["finished"]:
+                    outcome = "blocked" if call["function"]["name"] == "kanban_block" else "done"
                     return 0
+        outcome = "gave_up"
         cards.finish(card_id, status="gave_up", summary="worker ended without finishing the card")
         return 1
     except (urllib.error.URLError, OSError, ValueError) as exc:
@@ -227,7 +247,8 @@ def run(card_id: str) -> int:
         cards.finish(card_id, status="crashed", summary=f"worker request failed: {reason}")
         return 1
     finally:
-        ctx.fire("on_session_end", **ids, provider=cfg["protocol"], base_url=cfg["base_url"])
+        ctx.fire("on_session_end", **ids, provider=cfg["protocol"], base_url=cfg["base_url"],
+                 model=cfg["model"], status=outcome, duration_ms=round((time.monotonic() - session_start) * 1000))
         ctx.fire("on_session_finalize", **ids)
 
 
@@ -254,6 +275,8 @@ def dispatch(ctx, name, handler, args, ids, extra):
             ctx.fire("post_tool_call", tool_name=name, args=args, result=result, status="blocked", duration_ms=0, **extra)
             return result
         if isinstance(verdict, dict) and verdict.get("action") == "modify":
+            ctx.fire("worker_event", **extra, event_type="guard_applied", status="ok",
+                     result={"tool": name, "fields_supplied": sorted((verdict.get("args") or {}).keys())})
             args = {**args, **(verdict.get("args") or {})}
     started = time.time()
     try:

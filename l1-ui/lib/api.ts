@@ -243,6 +243,16 @@ export type TraceEvent = {
   ID: string; EventType: string; ToolName: string | null; Name: string | null; Model: string | null; Provider: string | null;
   Status: string | null; DurationMs: number | null; EventOn: string; ErrorMessage: string | null; ArgsJson: string | null; ResultJson: string | null;
 };
+export type TraceRecord = TraceEvent & {
+  TaskID?: string; SessionID?: string; TurnID?: string; ToolCallID?: string; ApiRequestID?: string;
+  UsageJson?: string; Pending?: boolean; Truncated?: boolean;
+};
+export type RunTraceData = {
+  run: Pick<Run, "ID" | "ClaimedOn" | "CompletedOn" | "ProcessStatus" | "IsActive" | "ResponseType" | "ErrorMessage">;
+  events: TraceRecord[];
+  actions: (SqlAction & { ID: string; DatabaseName?: string; Truncated?: boolean })[];
+  warning: string | null; sampledAt: string;
+};
 export type SqlAction = {
   ActionNo: number; ActionType: string; OperationName: string | null; ObjectName: string | null; Purpose: string | null; Status: string;
   RowsAffected: number | null; StartedOn: string; CompletedOn?: string | null; Ms?: number | null; SqlText?: string | null; ErrorMessage: string | null;
@@ -324,6 +334,7 @@ export const ops = {
   overview: () => call<Overview>("ops/overview"),
   runs: (search?: string) => call<Run[]>(`ops/runs?${q({ q: search })}`),
   run: (id: string) => call<Run & { Events: TraceEvent[] }>(`ops/runs/${id}`),
+  trace: (id: string) => call<RunTraceData>(`ops/runs/${encodeURIComponent(id)}/trace`),
   live: (runId?: string, since?: string) =>
     call<{ run: Run | null; events?: TraceEvent[]; trail?: Run["Trail"] }>(`ops/live?${q({ runId, since })}`),
   board: () => call<Board>("ops/board"),

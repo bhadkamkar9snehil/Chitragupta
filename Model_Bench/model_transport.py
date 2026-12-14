@@ -139,7 +139,7 @@ def parse_turn(data, protocol):
         raise ValueError("invalid model response envelope") from exc
 
 
-def chat(cfg, messages, tools):
+def chat(cfg, messages, tools, *, on_retry=None):
     endpoint, body = request_body(cfg, messages, tools)
     base = cfg["base_url"].rstrip("/")
     url = urllib.parse.urlsplit(base)
@@ -170,7 +170,10 @@ def chat(cfg, messages, tools):
             delay = exc.headers.get("Retry-After", "")
             if delay.isdigit() and int(delay) > 10:
                 raise ValueError(f"model HTTP {exc.code}: retry deferred") from None
-            time.sleep(int(delay) if delay.isdigit() else 2 ** attempt)
+            wait = int(delay) if delay.isdigit() else 2 ** attempt
+            if on_retry:
+                on_retry(attempt + 1, exc.code, wait)
+            time.sleep(wait)
 
 
 def probe(cfg):

@@ -47,14 +47,15 @@ function toEvents(records: D[]): Ev[] {
     const at = Date.parse(atText) || 0;
     const base = { key: str(d.trace_event_id) || `e${i}`, atText, actor: actorOf(d.profile_name), profile: d.profile_name ? str(d.profile_name) : null, run: d.run_id ? str(d.run_id).toUpperCase() : null, records: [d] };
     const type = str(d.event_type);
+    const callKey = [d.run_id, d.task_id, d.session_id, d.turn_id, d.tool_call_id].join("/");
     if (type === "pre_tool_call") {
       const ev: Ev = { ...base, kind: "tool", start: at, end: at, title: toolTitle(str(d.tool_name)), detail: argsText(d.args), status: "running", ms: null };
-      if (d.tool_call_id) pending.set(str(d.tool_call_id), ev);
+      if (d.tool_call_id) pending.set(callKey, ev);
       out.push(ev);
       return;
     }
     if (type === "post_tool_call") {
-      const ev = d.tool_call_id ? pending.get(str(d.tool_call_id)) ?? null : null;
+      const ev = d.tool_call_id ? pending.get(callKey) ?? null : null;
       const res = parseJson(d.result);
       const status: Status = d.status === "ok" && res?.ok !== false ? "ok" : d.status === "blocked" ? "blocked" : "failed";
       const error = str(d.error_message) || str(res?.error);
@@ -62,10 +63,15 @@ function toEvents(records: D[]): Ev[] {
       if (ev) {
         Object.assign(ev, { end: at, status, ms: ms ?? at - ev.start, detail: status === "ok" ? ev.detail : error || ev.detail });
         ev.records.push(d);
-        pending.delete(str(d.tool_call_id));
+        pending.delete(callKey);
       } else {
         out.push({ ...base, kind: "tool", start: at - (ms ?? 0), end: at, title: toolTitle(str(d.tool_name)), detail: status === "ok" ? "" : error, status, ms });
       }
+      return;
+    }
+    if (type === "api_request_error") {
+      out.push({ ...base, kind: "model", start: at, end: at, title: str(d.model) || "Model request",
+        status: "failed", ms: null, detail: str(d.error) || "Model request failed" });
       return;
     }
     if (type === "post_api_request") {
@@ -73,7 +79,7 @@ function toEvents(records: D[]): Ev[] {
       const u = (d.usage ?? {}) as D;
       out.push({
         ...base, kind: "model", start: at - ms, end: at, title: `Model request · ${str(d.model).split("/").pop()}`, status: "ok", ms,
-        detail: [`${(Number(u.input_tokens ?? u.prompt_tokens ?? 0) / 1000).toFixed(1)}k tokens in`, `${u.output_tokens ?? 0} out`, d.ttft_ms != null && `first token ${fmtMs(Number(d.ttft_ms))}`, d.finish_reason && `then ${str(d.finish_reason).replace(/_/g, " ")}`].filter(Boolean).join(" · "),
+        detail: [`${(Number(u.input_tokens ?? u.prompt_tokens ?? 0) / 1000).toFixed(1)}k tokens in`, `${u.output_tokens ?? u.completion_tokens ?? 0} out`, d.ttft_ms != null && `first token ${fmtMs(Number(d.ttft_ms))}`, d.finish_reason && `then ${str(d.finish_reason).replace(/_/g, " ")}`].filter(Boolean).join(" · "),
       });
       return;
     }
@@ -249,7 +255,10 @@ function RunPanel({ run, ticket, events, live, onPick }: { run: Run | null; tick
   const models = events.filter((e) => e.kind === "model");
   const failed = tools.filter((e) => e.status === "failed").length;
   const slow = [...tools].sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0))[0];
-  const tokens = models.reduce((n, e) => n + Number(((e.records[0].usage ?? {}) as D).input_tokens ?? 0), 0);
+  const tokens = models.reduce((n, e) => {
+    const u = (e.records[0].usage ?? {}) as D;
+    return n + (Number(u.total_tokens) || Number(u.input_tokens ?? u.prompt_tokens ?? 0) + Number(u.output_tokens ?? u.completion_tokens ?? 0));
+  }, 0);
   const marks: LaneMark[] = events.map((e) => ({
     key: e.key, lane: e.actor, track: e.kind === "model" ? 0 : e.kind === "tool" || e.kind === "walk" ? 1 : 2,
     start: e.start, end: e.kind === "model" || e.kind === "tool" || e.kind === "walk" ? Math.max(e.end, e.start + 1) : undefined,
@@ -259,7 +268,10 @@ function RunPanel({ run, ticket, events, live, onPick }: { run: Run | null; tick
   return (
     <Panel icon={Timer} title={run ? `Run ${ticket ? ticketLabel(ticket) : run.id.slice(0, 8)}` : "Recent activity"}
       meta={run ? `${run.actors.filter((a) => a !== "System").join(" then ") || "System"} · ${clockOf(run.start)}–${clockOf(run.end)}` : "Events without a run"}
-      actions={live ? <span className="flex items-center gap-1.5 rounded-md bg-signal-soft px-2 py-1 text-xs text-signal"><span className="size-1.5 rounded-full bg-signal motion-safe:animate-pulse" aria-hidden />Live</span> : undefined}>
+      actions={run ? <div className="flex items-center gap-3 text-xs">
+        {live && <span className="text-signal">Live</span>}
+        <a className="font-medium underline underline-offset-4" href={"#/runs/" + encodeURIComponent(run.id) + "/trace"}>Open trace</a>
+      </div> : undefined}>
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           <Stat label="Duration" value={fmtMs(t1 - t0)} />
@@ -344,7 +356,8 @@ function EventDetail({ e }: { e: Ev }) {
     if (e.ms != null) facts.push(["Took", fmtMs(e.ms)]);
   } else if (e.kind === "model") {
     const u = (first.usage ?? {}) as D;
-    facts.push(["Model", `${str(first.model)} · ${str(first.provider)}`], ["Tokens", `${u.input_tokens ?? 0} in · ${u.output_tokens ?? 0} out`], ["First token", fmtMs(Number(first.ttft_ms ?? 0))], ["Total", fmtMs(e.ms)], ["Ended with", str(first.finish_reason).replace(/_/g, " ")], ["Tool calls asked", str(first.assistant_tool_call_count)]);
+    facts.push(["Model", `${str(first.model)} · ${str(first.provider)}`], ["Tokens", `${u.input_tokens ?? u.prompt_tokens ?? "—"} in · ${u.output_tokens ?? u.completion_tokens ?? "—"} out`], ["First token", first.ttft_ms == null ? "—" : fmtMs(Number(first.ttft_ms))], ["Total", fmtMs(e.ms)], ["Ended with", str(first.finish_reason).replace(/_/g, " ")], ["Tool calls asked", str(first.assistant_tool_call_count)]);
+    if (e.status === "failed") facts.push(["Problem", e.detail]);
   } else if (e.detail) facts.push(["Summary", e.detail]);
   return (
     <div className="grid gap-3 lg:grid-cols-2">

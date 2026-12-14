@@ -11,6 +11,7 @@ import { Empty, QueueRow, SearchInput, Skeleton, Tag } from "@/components/ui/pri
 import { RichText } from "@/components/helpdesk/rich-text";
 import { Json } from "./live";
 import { InspectorBlock } from "./inspect";
+import { RunTrace } from "./run-trace";
 import { InvestigationCircuit } from "./circuit";
 import { PageTitle } from "@/components/ui/viz";
 
@@ -55,7 +56,7 @@ export function RunsView({ runId, onSelect, onLive, onOpenTicket, onOpenL3 }: { 
 
   return (
     <div className="flex min-h-0 flex-1">
-      <section aria-label="L2 investigations" className={cn("flex min-h-0 w-full flex-col border-r bg-canvas md:w-96 md:shrink-0", runId && "hidden", drawerOpen && "md:flex", !drawerOpen && "md:hidden")}>
+      <section aria-label="L2 investigations" className={cn("flex min-h-0 w-full flex-col border-r bg-canvas lg:w-96 lg:shrink-0", runId && "hidden", drawerOpen && "lg:flex", !drawerOpen && "lg:hidden")}>
         <div className="space-y-2 border-b px-3 py-3">
           <PageTitle icon={Bot} title="L2 investigations" meta={runs ? `${runs.length} runs · newest first` : "loading"}>
           </PageTitle>
@@ -87,7 +88,7 @@ export function RunsView({ runId, onSelect, onLive, onOpenTicket, onOpenL3 }: { 
           {runs && !shown.length && <li><Empty icon={<Bot className="size-5" />} title="No runs">Nothing matches.</Empty></li>}
         </ul>
       </section>
-      <div className={cn("min-h-0 min-w-0 flex-1 flex-col", runId ? "flex" : "hidden md:flex")}>
+      <div className={cn("min-h-0 min-w-0 flex-1 flex-col", runId ? "flex" : "hidden lg:flex")}>
         {runId ? <RunWorkspace key={runId} id={runId} onBack={() => onSelect(null)} onLive={onLive} onOpenTicket={onOpenTicket} onOpenL3={onOpenL3} drawerOpen={drawerOpen} onDrawerToggle={() => setCollapsedRunId((current) => current === runId ? null : runId)} /> : (
           <Empty className="m-auto" icon={<Bot className="size-5" />} title="Pick a run">See how the engineer walked XBatch, what Jev decided at each step, and what it read.</Empty>
         )}
@@ -102,26 +103,37 @@ const JEV_FIELDS: [keyof Run, string][] = [
 
 function RunWorkspace({ id, onBack, onLive, onOpenTicket, onOpenL3, drawerOpen, onDrawerToggle }: { id: string; onBack: () => void; onLive: (id: string) => void; onOpenTicket: (id: string) => void; onOpenL3: (ticketNo: string) => void; drawerOpen: boolean; onDrawerToggle: () => void }) {
   const [run, setRun] = useState<(Run & { Events: TraceEvent[] }) | null>(null);
-  const [tab, setTab] = useState<"story" | "circuit" | "sql">("story");
+  const [failure, setFailure] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [tab, setTab] = useState<"story" | "trace" | "circuit" | "sql">(() => location.hash.endsWith("/trace") ? "trace" : "story");
 
   useEffect(() => {
-    ops.run(id).then(setRun).catch((e: Error) => toast.error(e.message));
-  }, [id]);
+    let current = true;
+    ops.run(id).then(value => { if (current) setRun(value); }).catch((e: Error) => { if (current) setFailure(e.message); });
+    return () => { current = false; };
+  }, [id, retry]);
+
+  if (!run && failure) return <div role="alert" className="space-y-3 p-6 text-sm">
+    <p>{failure}</p>
+    <Button variant="outline" onClick={onBack}>All investigations</Button>{" "}
+    <Button onClick={() => { setFailure(""); setRetry(n => n + 1); }}>Retry</Button>
+  </div>;
 
   if (!run) return <div className="space-y-3 p-6"><Skeleton className="h-6 w-1/3" /><Skeleton className="h-96" /></div>;
 
   const tabs = [
     { id: "story" as const, label: "Outcome" },
+    { id: "trace" as const, label: "Trace" },
     { id: "circuit" as const, label: "How it happened" },
     { id: "sql" as const, label: "Audited reads", n: run.SqlActionList?.length ?? 0 },
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="shrink-0 space-y-3 border-b bg-canvas px-4 pt-3">
         <div className="flex items-start gap-2">
-          <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Back" onClick={onBack}><ArrowLeft /></Button>
-          <Button variant="ghost" size="icon-sm" className="hidden md:inline-flex" aria-label={drawerOpen ? "Hide run list" : "Show run list"} onClick={onDrawerToggle}>
+          <Button variant="ghost" size="icon-sm" className="lg:hidden" aria-label="Back" onClick={onBack}><ArrowLeft /></Button>
+          <Button variant="ghost" size="icon-sm" className="hidden lg:inline-flex" aria-label={drawerOpen ? "Hide run list" : "Show run list"} onClick={onDrawerToggle}>
             {drawerOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
           </Button>
           <div className="min-w-0 flex-1">
@@ -145,15 +157,20 @@ function RunWorkspace({ id, onBack, onLive, onOpenTicket, onOpenL3, drawerOpen, 
         </div>
         <div className="scrollbar-thin my-3 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border bg-canvas p-1" role="tablist">
           {tabs.map((x) => (
-            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)} className={cn("flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-meta font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground sm:h-9", tab === x.id && "bg-foreground text-background hover:bg-foreground hover:text-background")}>
-              {x.label}
-              {x.n !== undefined && <span className={cn("rounded px-1.5 font-mono text-2xs tabular-nums", tab === x.id ? "bg-background/15" : "bg-surface-3")}>{x.n}</span>}
+            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => {
+              setTab(x.id);
+              history.replaceState(null, "", "#/runs/" + encodeURIComponent(id) + (x.id === "trace" ? "/trace" : ""));
+            }} className={cn("flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-meta font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground sm:h-9", tab === x.id && "bg-foreground text-background hover:bg-foreground hover:text-background")}>
+              <span className="sm:hidden">{x.id === "circuit" ? "Flow" : x.id === "sql" ? "SQL" : x.label}</span>
+              <span className="hidden sm:inline">{x.label}</span>
+              {x.n !== undefined && <span className={cn("hidden rounded px-1.5 font-mono text-2xs tabular-nums sm:inline", tab === x.id ? "bg-background/15" : "bg-surface-3")}>{x.n}</span>}
             </button>
           ))}
         </div>
       </header>
       <div role="tabpanel" aria-label={tabs.find((x) => x.id === tab)?.label} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
         {tab === "story" && <RunStory run={run} onLive={onLive} onOpenTicket={onOpenTicket} onOpenL3={onOpenL3} onHow={() => setTab("circuit")} />}
+        {tab === "trace" && <RunTrace id={id} active={run.IsActive} />}
         {tab === "circuit" && (
           <div className="p-4 lg:p-6">
             <InvestigationCircuit run={run} events={run.Events} trail={run.Trail ?? null} live={false} titled={false} />

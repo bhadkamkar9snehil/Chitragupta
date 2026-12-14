@@ -112,6 +112,16 @@ keeps the original card and latest exchange intact, dropping older complete turn
 when estimated input plus reserved output exceeds the context budget. The trace
 records the protocol, turn and dropped message count. Validate limits on real traces.
 
+The trace observer records worker boundaries, request starts and results, retry delays,
+tool selection, guard interventions, tool outcomes and supervisor failures. The worker
+never writes SQL for telemetry. The local outbox drains through Hermes_Log_Agent_Trace_Usp.
+TraceEventID identifies one event, not a span. The run inspector pairs requests by request
+ID and tools by call ID within the same card, session and turn. It reads pending records
+before SQL and prefers persisted duplicates. Partial lines wait for the next refresh.
+The local read window is 4 MiB of pending data. The inspector flags partial coverage
+and fields exceeding 32,768 characters. SQL is authoritative for historical records.
+No raw model prompts, hidden reasoning or authentication headers are needed for tracing.
+
 The worker checks the assignee against the card stage and binds all typed reads to the
 header run and ticket. Both roles can inspect the card, comment or block with a reason.
 Investigation and rework submit a proposal, with a primary action and up to 15 additional

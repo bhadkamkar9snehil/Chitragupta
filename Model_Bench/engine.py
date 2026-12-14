@@ -166,6 +166,17 @@ def work(card: dict[str, Any]) -> None:
             code = None
     if (now := cards.get_card(card["id"])) and now["status"] == "running":
         cards.finish(card["id"], status="crashed", summary=f"worker exited {code} without finishing the card")
+    if code != 0:
+        # Killed processes cannot run the worker's finally block. Preserve the supervisor's observation.
+        try:
+            from xstudio_l2_trace_plugin import _write_event
+            _write_event({"event_type": "worker_exit", "task_id": card["id"], "session_id": card["id"],
+                          "run_id": rt.body_field(card["body"], "run_id"),
+                          "ticket_id": rt.body_field(card["body"], "ticket_id"),
+                          "profile_name": card["assignee"], "duration_ms": round((time.time() - started) * 1000),
+                          "status": "timed_out" if code is None else "error", "result": {"exit_code": code}})
+        except Exception:
+            log.exception("could not record worker exit for %s", card["id"])
     log.info("card %s (%s) finished in %ds", card["id"], card["assignee"], time.time() - started)
     tick("reconcile", rt.reconcile)
     drain()

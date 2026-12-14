@@ -92,6 +92,7 @@ _SECRET_PATTERNS = [
 
 
 def _redact(value: str) -> str:
+    value = re.sub(r"(?i)\bbearer\s+[\w.+~/-]+=*", "Bearer [REDACTED]", value)
     for pattern in _SECRET_PATTERNS:
         if pattern.groups >= 2:
             value = pattern.sub(lambda m: m.group(1) + "[REDACTED]", value)
@@ -139,7 +140,9 @@ def _truncate(value: Any) -> Any:
             return value[:_MAX_CHARS] + f"...[truncated, {len(value)} chars total]"
         return value
     if isinstance(value, dict):
-        return {k: _truncate(v) for k, v in value.items()}
+        return {k: "[REDACTED]" if re.fullmatch(
+            r"(?i)(authorization|password|pwd|api[_-]?key|(?:access_|refresh_)?token|secret|cookie|reasoning_content|encrypted_content)",
+            str(k)) else _truncate(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_truncate(v) for v in value[:50]]  # bound list length too
     return value
@@ -295,11 +298,17 @@ def on_pre_tool_call(**kwargs) -> None:
 
 
 def on_post_tool_call(**kwargs) -> None:
+    result = kwargs.get("result")
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except ValueError:
+            pass
     _write_event({
         "event_type": "post_tool_call",
         **_identity_fields(kwargs),
         "tool_name": kwargs.get("tool_name"),
-        "result": kwargs.get("result"),
+        "result": result,
         "status": kwargs.get("status"),
         "duration_ms": kwargs.get("duration_ms"),
         "error_type": kwargs.get("error_type"),
@@ -321,18 +330,22 @@ def on_post_api_request(**kwargs) -> None:
         "provider": kwargs.get("provider"),
         "api_duration": kwargs.get("api_duration"),
         "api_duration_ms": round(api_duration * 1000) if isinstance(api_duration, (int, float)) else None,
+        "duration_ms": round(api_duration * 1000) if isinstance(api_duration, (int, float)) else None,
+        "status": "ok",
         "ttft_ms": ttft_ms,
         "finish_reason": kwargs.get("finish_reason"),
         "usage": kwargs.get("usage"),
         "history_messages_dropped": kwargs.get("history_messages_dropped", 0),
         "assistant_content_chars": kwargs.get("assistant_content_chars"),
         "assistant_tool_call_count": kwargs.get("assistant_tool_call_count"),
+        "result": {"requested_tools": kwargs.get("requested_tools", [])},
     })
 
 
 def on_api_request_error(**kwargs) -> None:
     _write_event({
         "event_type": "api_request_error",
+        "status": "error",
         **_identity_fields(kwargs),
         "model": kwargs.get("model"),
         "provider": kwargs.get("provider"),
@@ -400,35 +413,36 @@ def _sample_hardware_async(boundary: str, kwargs: Dict[str, Any]) -> None:
         return
 
     def _run():
-        _get_or_start_resolve()  # kick off resolution if not already cached/in-flight
-        # ids may still be unresolved at session_start (just spawned); the
-        # GPU sample alone takes several seconds, which gives the background
-        # resolver thread time to finish before we read the cache again below.
+        # Native workers already know both IDs. Only legacy workers need a board lookup.
+        if not kwargs.get("run_id"):
+            _get_or_start_resolve()
         lm = _sample_lmstudio(kwargs["base_url"].rstrip("/") + "/models") if kwargs.get("base_url") else _sample_lmstudio()
         compute = _sample_compute()
-        ids2 = _TASK_CACHE.get(_MY_KANBAN_TASK_ID, {}) if _MY_KANBAN_TASK_ID else {}
-        base = {
-            "session_id": kwargs.get("session_id"),
-            "task_id": _MY_KANBAN_TASK_ID or kwargs.get("task_id"),
-            "run_id": ids2.get("run_id"),
-            "ticket_id": ids2.get("ticket_id"),
-            "profile_name": _PROFILE_NAME,
-        }
+        base = _identity_fields(kwargs)
         _write_event({"event_type": "lmstudio_sample", "boundary": boundary, **base, "result": lm})
         _write_event({"event_type": "compute_sample", "boundary": boundary, **base, "result": compute})
 
     threading.Thread(target=_run, daemon=True).start()
 
 
+def worker_event(event_type, **kwargs):
+    # Whitelist only operational fields. Never persist headers, prompts or reasoning.
+    fields = {k: kwargs[k] for k in ("model", "provider", "status", "args", "result", "duration_ms") if k in kwargs}
+    _write_event({"event_type": event_type, **_identity_fields(kwargs), **fields})
+
+
 def on_session_start(**kwargs) -> None:
+    worker_event("worker_start", status="running", **kwargs)
     _sample_hardware_async("session_start", kwargs)
 
 
 def on_session_end(**kwargs) -> None:
+    worker_event("worker_end", **kwargs)
     _sample_hardware_async("session_end", kwargs)
 
 
 def register(ctx) -> None:
+    ctx.register_hook("worker_event", worker_event)
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("post_api_request", on_post_api_request)

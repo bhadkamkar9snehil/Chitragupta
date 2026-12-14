@@ -21,6 +21,28 @@ DRAIN_SPEC.loader.exec_module(drain)
 
 
 class TracePluginTests(unittest.TestCase):
+    def test_native_worker_correlation_and_redaction_survive_drain(self):
+        ids = dict(run_id="run", ticket_id="ticket", session_id="card", task_id="card",
+                   turn_id="2", api_request_id="request", provider="responses", model="test")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            with patch.object(plugin, "_EVENTS_PATH", path), patch.object(plugin, "_get_or_start_resolve", side_effect=AssertionError):
+                plugin.on_session_start(**ids, base_url="unused")
+                plugin.worker_event("model_retry", **ids, result={"http_status": 429})
+                plugin.on_post_api_request(**ids, api_duration=1.25, finish_reason="tool_calls",
+                                           usage={"input_tokens": 50}, history_messages_dropped=4)
+                plugin.on_post_tool_call(**ids, tool_call_id="tool", status="ok",
+                    result='{"api_key":"private-test","message":"Bearer private-test","nested":{"password":"private-test"}}')
+                plugin.on_session_end(**ids, status="done", duration_ms=1500)
+            contents = path.read_text(encoding="utf-8")
+            self.assertNotIn("private-test", contents)
+            self.assertNotIn("unused", contents)
+            rows = [drain.trace_procedure_parameters(json.loads(line)) for line in contents.splitlines()]
+            self.assertEqual([r[2] for r in rows], ["worker_start", "model_retry", "post_api_request", "post_tool_call", "worker_end"])
+            self.assertTrue(all(r[-2:] == ("run", "ticket") and r[8] == "request" for r in rows))
+            self.assertEqual(rows[2][11], 1250)
+            self.assertEqual(json.loads(rows[2][17])["history_messages_dropped"], 4)
+
     def test_write_event_stamps_uuid_and_ist_offset(self):
         with tempfile.TemporaryDirectory() as tmp:
             events_path = Path(tmp) / "events.jsonl"

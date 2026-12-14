@@ -206,9 +206,12 @@ def test_retry_transient_only_and_hide_error_body(monkeypatch):
     send = Mock(side_effect=[failure(429), failure(503), failure(401)])
     monkeypatch.setattr(transport._opener, "open", send)
     monkeypatch.setattr(transport.time, "sleep", Mock())
+    retries = []
     with pytest.raises(ValueError, match="^model HTTP 401$"):
         transport.chat({"base_url": "https://example.org/v1", "protocol": "chat", "model": "m",
-                        "max_tokens": 10, "request_timeout": 3}, [], [])
+                        "max_tokens": 10, "request_timeout": 3}, [], [],
+                       on_retry=lambda *args: retries.append(args))
+    assert retries == [(1, 429, 1), (2, 503, 2)]
     assert send.call_count == 3
 
 
