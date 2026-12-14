@@ -12,7 +12,7 @@ single L2 learning sidecar; this module has no independent watch loop.
 from __future__ import annotations
 
 import argparse
-import fcntl
+import os
 import json
 import subprocess
 from contextlib import contextmanager
@@ -40,14 +40,24 @@ def _sync_lock(vault: Path) -> Iterator[bool]:
     path = vault.parent / f".{vault.name}.gbrain-sync.lock"
     with path.open("a+", encoding="utf-8") as handle:
         try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, PermissionError):
             yield False
             return
         try:
             yield True
         finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _ensure_local_git(vault: Path) -> None:

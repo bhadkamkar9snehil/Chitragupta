@@ -106,9 +106,20 @@ not proof that a model will solve an arbitrary ticket.
 
 Primary investigator and reviewer sessions currently have a 65,792-token context
 budget, 8,192-token output cap and 20-turn limit (verified in the deployed profiles
-on 2026-09-18; now set per role in `deploy/engine.json`). Their available tools are
-the typed XStudio evidence tools and the four card tools. These bounds must be validated against actual
-worker traces whenever the model deployment changes.
+on 2026-09-18; now set per role in `deploy/engine.json`). Each profile selects its own
+model, endpoint, protocol, credential environment variable and budgets. The worker
+keeps the original card and latest exchange intact, dropping older complete turns
+when estimated input plus reserved output exceeds the context budget. The trace
+records the protocol, turn and dropped message count. Validate limits on real traces.
+
+The worker checks the assignee against the card stage and binds all typed reads to the
+header run and ticket. Both roles can inspect the card, comment or block with a reason.
+Investigation and rework submit a proposal, with a primary action and up to 15 additional
+audit references. On acceptance the worker invokes guarded completion immediately.
+Only reviewers see the approval tool. Reviewers cannot write the ledger or submit
+replacement proposals. Each material VERIFIED citation must resolve to a successful
+action on that ticket and run at publication. The existing SQL admission limit and
+independent review obligations apply to every model protocol.
 
 Default runtime capacities:
 

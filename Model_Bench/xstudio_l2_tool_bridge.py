@@ -673,11 +673,56 @@ def _get_ticket_context(req: dict[str, Any], client: Any) -> dict[str, Any]:
 
 
 def _get_run_actions(req: dict[str, Any], client: Any) -> dict[str, Any]:
-    return {
-        "ok": True,
-        "operation": "get_run_actions",
-        "actions": client.get_run_actions(str(_require(req, "run_id"))),
-    }
+    """Return complete records within the bridge budget, with a cursor for the rest."""
+    run_id = str(_require(req, "run_id"))
+    actions = client.get_run_actions(run_id)
+    action_id = req.get("action_id")
+    offset = req.get("offset", 0)
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset must be a nonnegative integer")
+    base = {"ok": True, "operation": "get_run_actions"}
+    if action_id:
+        matches = [a for a in actions if str(a.get("ID")) == action_id and str(a.get("RunID")) == run_id
+                   and (not req.get("ticket_id") or str(a.get("TicketID")) == req["ticket_id"])]
+        if len(matches) != 1:
+            raise ValueError("action_id does not identify one action on this ticket and run")
+        action = matches[0]
+        raw = action.get("AfterJson")
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except ValueError:
+                pass
+        records = raw if isinstance(raw, list) else ([] if raw is None else [raw])
+        base.update(action_id=action_id, status=action.get("Status"), action_no=action.get("ActionNo"))
+        field = "rows"
+    else:
+        # Preserve the original response for small trails. Larger ones become a navigable index.
+        full = {**base, "actions": actions}
+        if (not offset and len(actions) <= MAX_LIST_ITEMS
+                and len(json.dumps(full, default=str)) <= MAX_RESPONSE_CHARS
+                and all(len(str(a.get("AfterJson") or "")) <= MAX_STRING_CHARS for a in actions)):
+            return full
+        records = [{k: a.get(k) for k in ("ID", "ActionNo", "Status", "OperationName", "DatabaseName", "RowsAffected")}
+                   | {"SqlText": str(a.get("SqlText") or "")[:150]} for a in actions]
+        field = "actions"
+        base.update(index_only=True, instruction="Use action_id to read one action's recorded rows.")
+    if offset and offset >= len(records):
+        raise ValueError("offset is outside the recorded evidence")
+    page = []
+    size = 0
+    for record in records[offset:offset + MAX_LIST_ITEMS]:
+        width = len(json.dumps(record, default=str)) + 2
+        if size + width > MAX_RESPONSE_CHARS - 800 or _compact(record, 2) != record:
+            if not page:
+                return {**base, "ok": False, "error": "One record exceeds the evidence budget. "
+                        "Use a narrower typed evidence tool. Do not infer absence.", "offset": offset}
+            break
+        page.append(record)
+        size += width
+    end = offset + len(page)
+    return {**base, field: page, "offset": offset, "total": len(records),
+            "next_offset": end if end < len(records) else None}
 
 
 def _save_ledger(req: dict[str, Any], client: Any) -> dict[str, Any]:

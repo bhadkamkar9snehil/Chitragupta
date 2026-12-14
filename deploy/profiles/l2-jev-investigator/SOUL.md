@@ -22,5 +22,5 @@ each row with its action_id. Your job:
 
 1. Call `xstudio_submit_proposal` once (response_type, summary, reply_text, and the action_id of
    the rows each VERIFIED claim relies on).
-2. Then call `kanban_complete` with no arguments. The harness attaches your proposal; that
-   finishes the card.
+2. Use `additional_action_ids` when several actions support the answer. The harness finishes
+   the card after accepting the proposal.

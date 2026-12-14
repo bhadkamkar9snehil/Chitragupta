@@ -6,7 +6,7 @@ Chitragupta is a three-level support system for the XBatch / XStudio plant softw
 - **L2: an autonomous support engineer.** It claims each ticket, reads the live XBatch database through an audited read-only tool surface, decides what the evidence means, and publishes a reply back to the ticket.
 - **L3: a desk for people.** When the fix needs a human or the cause is out of L2's reach, the ticket lands here with the evidence already gathered.
 
-XStudio's Helpdesk (`Complaint_Mst_Tbl`) stays the ticket system of record. TypeSafe **Jev** makes the fast typed judgments (route, relevance, verdict, review). A local model (Qwen on LM Studio) writes only when the evidence needs reasoning. Deterministic code owns every lifecycle transition, capacity limit and publication.
+XStudio's Helpdesk (`Complaint_Mst_Tbl`) stays the ticket system of record. TypeSafe **Jev** makes the fast typed judgments (route, relevance, verdict, review). A profile-selected model (local Qwen by default) writes only when the evidence needs reasoning. Deterministic code owns every lifecycle transition, capacity limit and publication.
 
 ![Support console: Command centre](docs/screenshots/console-command-centre.png)
 
@@ -172,7 +172,7 @@ Five responsibilities. Each has exactly one owner.
 | 1 | **XStudio Helpdesk** | `XStudio_Helpdesk.dbo.Complaint_Mst_Tbl` | the ticket and its user-visible state |
 | 2 | **Chitragupta control** | `Model_Bench/l2_pipeline_runtime.py` + SQL procedures | claim, capacity, queue, retry, recovery, review routing, publication |
 | 3 | **Jev: System One** | `Model_Bench/jev/*`, `L1/api` (L1 turn decisions) | typed judgments: route, relevance, execution depth, verdict, primary review. Never writes text or SQL |
-| 4 | **Local model: System Two** | the engine's agent loop (`Model_Bench/agent_loop.py`) on LM Studio (Qwen) | composing and focused reasoning, only when Jev says the facts need it |
+| 4 | **Worker model: System Two** | the engine's agent loop (`Model_Bench/agent_loop.py`) on LM Studio (Qwen) | composing and focused reasoning, only when Jev says the facts need it |
 | 5 | **Evidence and knowledge** | `xstudio_l2` typed tool, audited SQL, GBrain world, governed KB | what is true right now, and what is known |
 
 The L1 layer (`L1/api` + `l1-ui`) is an adapter over the same system, not a sixth responsibility. It owns chat turns, ticket creation from chat, the requester's view of tickets, and the console. It shows L2 read-only and never re-implements the lifecycle.
@@ -191,7 +191,7 @@ Windows server or laptop (the installer registers two services)
 └─ Chitragupta Engine  (Python, hosted by WinSW)
      ├─ scheduler: ticket_scout every 2 min, audit every 10 min
      ├─ dispatcher: claims a card, runs one worker process per card, reconciles at once
-     ├─ agent loop: LM Studio tool-calling loop with the typed xstudio_l2 tools
+     ├─ agent loop: profile-selected tool-calling loop with the typed xstudio_l2 tools
      ├─ SQL card board (L2_Card_Tbl, L2_Card_Run_Tbl)
      └─ GBrain (gbrain.exe serve --http, PGLite, single owner)
 
@@ -261,18 +261,58 @@ There is one card board (in SQL) and one lifecycle authority. A local reviewer c
 | `NEEDS_HUMAN_ACTION` | cause and action known, but executing it is outside L2's authority |
 | `L3_ESCALATION` | cause unresolved or beyond L2 |
 
+### L2 worker models
+
+The investigator and reviewer inherit `defaults` in `deploy/engine.json`. Override fields on either
+profile to change its model independently. Set `CHITRAGUPTA_ENGINE_CONFIG` to use an external
+copy of this file. L1 Settings and the embedding model are independent.
+
+| Protocol | Base URL convention | Authentication |
+|---|---|---|
+| `lmstudio` (default) | LM Studio API root ending in /v1, inherited from LMSTUDIO_BASE_URL unless explicitly configured | Optional bearer |
+| `chat` | Explicit API root before /chat/completions | Bearer |
+| `responses` | Explicit API root before /responses, stateless with encrypted reasoning continuity | Bearer |
+| `anthropic` | Explicit API root before /messages, typically ending in /v1 | x-api-key |
+
+For example, merge these fields into the existing reviewer profile, keeping its soul path.
+Use the provider's model identifier and context limits. Only configure a remote endpoint
+approved for ticket and plant data. The worker sends the card and evidence there.
+Credentials come from the named process environment variable. There is no automatic failover.
+
+```json
+{
+  "protocol": "responses",
+  "base_url": "https://api.openai.com/v1",
+  "model": "YOUR_MODEL_ID",
+  "api_key_env": "CHITRAGUPTA_REVIEW_KEY",
+  "context_length": 65536,
+  "max_tokens": 8192
+}
+```
+
+Check a configured model with a synthetic ping, without opening the card board or sending a ticket.
+
+```powershell
+python Model_Bench\agent_loop.py --probe l2-reviewer-primary
+```
+
+Run `python -m pytest -q Model_Bench/test_agent_loop.py` for offline model and guard tests.
+A ping checks tool calling. Use shadow evaluation before trusting changed models on real cases.
+
 ### The only way agents touch the database
 
-Workers reach SQL **only** through the typed `xstudio_l2` tool (`deploy/plugins/xstudio-l2-tools` + `Model_Bench/xstudio_l2_tool_bridge.py`), loaded by the engine's agent loop. A worker has no terminal, file or package tool at all. The model never writes SQL or names columns: `xstudio_read_table(table)` lets the harness pick the filter and columns.
+The worker registers typed functions from `Model_Bench/xstudio_l2_tools_plugin`.
+The bridge owns SQL, identifiers and filters. Model calls cannot select a different ticket or run.
 
-| Need | Operation |
+| Need | Tool |
 |---|---|
-| read a table for the ticket's identifiers | `xstudio_read_table` / `probe_table` |
-| read a known table or view with validated identifiers | `select` |
-| composed read-only SQL | `query` |
-| discover objects and definitions | `find_objects`, `get_definition`, `suggest_tables`, `validate_identifiers` |
-| allowlisted read procedures | `read_procedure` |
-| live ticket row, run audit, findings ledger | `get_ticket_context`, `get_run_actions`, `save_ledger` |
+| Read a table for the current ticket | `xstudio_read_table` |
+| Check heat, work order or SAP evidence | `xstudio_heat_context`, `xstudio_work_order_context`, `xstudio_sap_api_context` |
+| Refresh ticket or inspect audit trail | `xstudio_get_ticket_context`, `xstudio_get_run_actions` |
+| Read a large audit result | Pass `action_id` and follow `next_offset` as `offset` until null |
+| Record findings or submit for review | Investigator only, `xstudio_save_ledger` and `xstudio_submit_proposal` |
+| Approve a frozen proposal | Reviewer only, `kanban_complete` with a summary |
+| Block with a specific reason | `kanban_block` |
 
 The safety contract is structural:
 - raw SQL is read-only, and write, DDL and `EXEC` are rejected;

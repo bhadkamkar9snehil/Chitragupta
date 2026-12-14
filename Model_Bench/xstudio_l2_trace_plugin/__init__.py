@@ -272,7 +272,7 @@ def _get_or_start_resolve() -> Dict[str, Optional[str]]:
 
 
 def _identity_fields(kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    ids = _get_or_start_resolve()
+    ids = kwargs if kwargs.get("run_id") and kwargs.get("ticket_id") else _get_or_start_resolve()
     return {
         "session_id": kwargs.get("session_id"),
         "task_id": _MY_KANBAN_TASK_ID or kwargs.get("task_id"),
@@ -324,6 +324,7 @@ def on_post_api_request(**kwargs) -> None:
         "ttft_ms": ttft_ms,
         "finish_reason": kwargs.get("finish_reason"),
         "usage": kwargs.get("usage"),
+        "history_messages_dropped": kwargs.get("history_messages_dropped", 0),
         "assistant_content_chars": kwargs.get("assistant_content_chars"),
         "assistant_tool_call_count": kwargs.get("assistant_tool_call_count"),
     })
@@ -354,16 +355,16 @@ def on_api_request_error(**kwargs) -> None:
 # stuck-vs-slow detection this plugin doesn't need) to keep the WinRM load
 # this adds, on top of infra-guardian's own periodic checks, reasonable.
 # ---------------------------------------------------------------------------
-_LMSTUDIO_MODELS_URL = "http://100.111.69.102:1235/v1/models"
+_LMSTUDIO_MODELS_URL = os.getenv("LMSTUDIO_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/") + "/models"
 _POWERSHELL_EXE = "powershell.exe" if os.name == "nt" else "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 _COMPUTE_SCRIPT_WIN_PATH = str(Path(__file__).resolve().parent.parent / "remote_compute_snapshot.ps1") if os.name == "nt" else "C:/Users/Admin/Documents/Office/AIHelpdesk/Model_Bench/remote_compute_snapshot.ps1"
 
 
-def _sample_lmstudio() -> Optional[Dict[str, Any]]:
+def _sample_lmstudio(url: str = _LMSTUDIO_MODELS_URL) -> Optional[Dict[str, Any]]:
     try:
         import urllib.request
         t0 = time.time()
-        with urllib.request.urlopen(_LMSTUDIO_MODELS_URL, timeout=8) as resp:
+        with urllib.request.urlopen(url, timeout=8) as resp:
             data = json.loads(resp.read())
         return {"latency_s": round(time.time() - t0, 3), "models": [m.get("id") for m in data.get("data", [])]}
     except Exception as e:
@@ -395,12 +396,15 @@ def _sample_compute() -> Optional[Dict[str, Any]]:
 
 
 def _sample_hardware_async(boundary: str, kwargs: Dict[str, Any]) -> None:
+    if kwargs.get("provider", "lmstudio") != "lmstudio":
+        return
+
     def _run():
         _get_or_start_resolve()  # kick off resolution if not already cached/in-flight
         # ids may still be unresolved at session_start (just spawned); the
         # GPU sample alone takes several seconds, which gives the background
         # resolver thread time to finish before we read the cache again below.
-        lm = _sample_lmstudio()
+        lm = _sample_lmstudio(kwargs["base_url"].rstrip("/") + "/models") if kwargs.get("base_url") else _sample_lmstudio()
         compute = _sample_compute()
         ids2 = _TASK_CACHE.get(_MY_KANBAN_TASK_ID, {}) if _MY_KANBAN_TASK_ID else {}
         base = {

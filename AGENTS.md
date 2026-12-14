@@ -41,7 +41,7 @@ Chitragupta has exactly five architectural responsibilities:
 1. **XStudio Helpdesk** (`dbo.Complaint_Mst_Tbl`) — User-visible incident store and operational state.
 2. **Chitragupta Control** (`Model_Bench/l2_pipeline_runtime.py`) — Deterministic lifecycle, claim/WIP/queue management, retry/recovery, review routing, and audited publication.
 3. **Jev — System One** (`Model_Bench/jev/`, `jev_workflow_bridge.py`) — Fast semantic layer: triage, evidence planning, candidate rating, execution-depth choice, and primary semantic review.
-4. **Local model (Qwen) — System Two** — Reasoning for composition, focused investigation, bounded rework, and exceptional deep review.
+4. **Profile-selected model (local Qwen by default) — System Two** — Reasoning for composition, focused investigation, bounded rework, and exceptional deep review.
 5. **Evidence / Knowledge** (`xstudio_l2` tool, `Knowledge/`, SQL KB) — Typed read-only SQL, canonical Git documents, governed Solution articles, ticket/run ledgers.
 
 The surrounding implementation mechanisms are not additional architecture:

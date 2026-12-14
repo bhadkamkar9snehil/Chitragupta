@@ -746,7 +746,7 @@ def test_production_cards_render_typed_contract_and_no_raw_interpreter_recipe() 
     runtime = _load("l2_pipeline_runtime_test", ROOT / "l2_pipeline_runtime.py")
     body = runtime._query_instructions("RUN-1", "TICKET-1")
     assert "xstudio_submit_proposal" in body and "WRITE, NOT TO INVESTIGATE" in body
-    assert "l2_recall" in body
+    assert "l2_recall" not in body
     assert "RUN-1" in body and "TICKET-1" in body
     assert "A ticket/user identifier is not proof of database storage representation" in body
     assert "Evidence status: INCOMPLETE" not in body  # banner leaked into requester replies
@@ -915,7 +915,7 @@ def test_submit_proposal_assembles_complete_metadata_from_flat_args() -> None:
     assert parsed["response_type"] == "UPDATE"
     assert parsed["claim_status"] == "UNVERIFIED"
     assert parsed["evidence_status"] == "INCOMPLETE"
-    assert "kanban_complete" in parsed["message"]
+    assert "automatically" in parsed["message"]
     staged = plugin._staged_completions["submit-test"]
     assert staged["result"] == "UPDATE"
     metadata = staged["metadata"]

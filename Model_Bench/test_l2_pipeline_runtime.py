@@ -3,7 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -397,7 +397,7 @@ class PipelineContractTests(unittest.TestCase):
         self.assertNotIn("NEGATIVE PATTERN: blamed SAP", body)   # omitted by Jev
         self.assertIn("SOLUTION: compare LRF_Per_Heat", body)
         self.assertIn('"id":"current_run_evidence"', body)        # pinned regardless
-        self.assertIn("l2_recall", body)                          # omitted chunk names its recovery
+        self.assertIn("Use current run evidence via xstudio_get_run_actions", body)
 
     def test_rework_card_uses_the_same_compiled_context(self):
         body = self._card("rework")
@@ -1562,7 +1562,7 @@ class PipelineContractTests(unittest.TestCase):
             claims,
             run_id="run-1",
             ticket_id="ticket-1",
-            actions=[{"ID": "A-1", "RunID": "run-1", "TicketID": "ticket-1"}],
+            actions=[{"ID": "A-1", "RunID": "run-1", "TicketID": "ticket-1", "Status": "SUCCESS"}],
         )
         self.assertTrue(valid, issues)
 
@@ -1682,7 +1682,7 @@ class PipelineContractTests(unittest.TestCase):
                 patch.object(mod, "query_active_runs", return_value=[{"ID": "run-1"}]), \
                 patch.object(mod, "_query_published_state", side_effect=[[], published_state]), \
                 patch.object(mod, "safe_query_active_run", return_value=[{"ID": "run-1"}]), \
-                patch.object(mod, "get_run_actions", return_value=[{"ID": "action-1", "RunID": "run-1", "TicketID": "ticket-1"}]), \
+                patch.object(mod, "get_run_actions", return_value=[{"ID": "action-1", "RunID": "run-1", "TicketID": "ticket-1", "Status": "SUCCESS"}]), \
                 patch.object(mod, "load_workflow_binding", return_value={"resolved_ticket_status": "Closed", "strict_resolution_status_binding": True}), \
                 patch.object(mod, "run_orchestrator"), \
                 patch.object(mod, "create_rework_card") as rework, \
@@ -1704,7 +1704,7 @@ class PipelineContractTests(unittest.TestCase):
                 patch.object(mod, "query_active_runs", return_value=[{"ID": "run-1"}]), \
                 patch.object(mod, "_query_published_state", side_effect=[[], published_state]), \
                 patch.object(mod, "safe_query_active_run", return_value=[{"ID": "run-1"}]), \
-                patch.object(mod, "get_run_actions", return_value=[{"ID": "action-1", "RunID": "run-1", "TicketID": "ticket-1"}]), \
+                patch.object(mod, "get_run_actions", return_value=[{"ID": "action-1", "RunID": "run-1", "TicketID": "ticket-1", "Status": "SUCCESS"}]), \
                 patch.object(mod, "load_workflow_binding", return_value={"resolved_ticket_status": "Closed", "strict_resolution_status_binding": True}), \
                 patch.object(mod, "run_orchestrator") as publish, \
                 patch.object(mod, "_post_publish_activity"):
@@ -1777,8 +1777,8 @@ class PipelineContractTests(unittest.TestCase):
         instructions = mod._query_instructions("run-1", "ticket-1")
         self.assertIn("xstudio_submit_proposal", instructions)
         self.assertIn("VERIFIED", instructions)
-        # One finish: submit stages the proposal, Hermes's own kanban_complete carries it.
-        self.assertIn("kanban_complete with no arguments", instructions)
+        self.assertIn("finishes the card automatically", instructions)
+        self.assertNotIn("kanban_complete", instructions)
         self.assertIn("Absence of records is evidence of absence", instructions)
 
     def test_unstructured_completion_normalizes_to_unverified_claim(self):
@@ -1890,7 +1890,7 @@ class PipelineStallDetectionTests(unittest.TestCase):
             comms_dir = Path(tmp) / "Agent_Comms"
             comms_dir.mkdir()
             marker = comms_dir / ".stall_alert_last_written"
-            marker.write_text(datetime.utcnow().isoformat(), encoding="utf-8")
+            marker.write_text(datetime.now(timezone.utc).replace(tzinfo=None).isoformat(), encoding="utf-8")
             with patch.object(mod, "STALL_ALERT_MARKER", marker), \
                  patch.object(mod, "REPO_ROOT", Path(tmp)):
                 written = mod._write_stall_alert(

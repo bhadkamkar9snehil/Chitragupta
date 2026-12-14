@@ -141,7 +141,7 @@ class GBrainAdapterTests(unittest.TestCase):
              mock.patch.dict(os.environ, {"CHITRAGUPTA_GBRAIN_HOME": "/tmp/chitragupta-brain"}, clear=False):
             mod.run(["sources", "list", "--json"])
         env = subprocess_run.call_args.kwargs["env"]
-        self.assertEqual(env["GBRAIN_HOME"], "/tmp/chitragupta-brain")
+        self.assertEqual(env["GBRAIN_HOME"], str(Path("/tmp/chitragupta-brain")))
 
     def test_default_gbrain_home_is_not_generic_user_brain(self):
         with mock.patch.dict(os.environ, {}, clear=True):
@@ -160,7 +160,7 @@ class GBrainAdapterTests(unittest.TestCase):
     def test_run_injects_bun_bin_into_subprocess_path(self):
         completed = mock.Mock(returncode=0, stdout="[]", stderr="")
         with mock.patch("subprocess.run", return_value=completed) as subprocess_run, \
-             mock.patch.dict(os.environ, {"PATH": "/usr/bin"}, clear=True):
+             mock.patch.dict(os.environ, {"PATH": "/usr/bin", "USERPROFILE": str(Path.home())}, clear=True):
             mod.run(["sources", "list", "--json"])
         env_path = subprocess_run.call_args.kwargs["env"]["PATH"]
         self.assertIn(str(Path.home() / ".bun" / "bin"), env_path.split(os.pathsep))

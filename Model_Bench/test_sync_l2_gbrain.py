@@ -103,6 +103,14 @@ class GBrainSyncTests(unittest.TestCase):
         self.assertTrue(initialized)
         self.assertIn(["init", "--pglite"], calls)
 
+    def test_sync_excludes_second_writer_and_releases(self):
+        with mod._sync_lock(self.vault) as owner:
+            self.assertTrue(owner)
+            with mod._sync_lock(self.vault) as second:
+                self.assertFalse(second)
+        with mod._sync_lock(self.vault) as next_owner:
+            self.assertTrue(next_owner)
+
     def test_lockfile_lives_outside_vault(self):
         lock = self.vault.parent / f".{self.vault.name}.gbrain-sync.lock"
         with mod._sync_lock(self.vault) as acquired:

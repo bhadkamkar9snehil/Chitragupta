@@ -66,8 +66,9 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         {"ticket_id": _STRING}, (),
     ),
     "xstudio_get_run_actions": _tool_schema(
-        "Read the audited SQL/action trail for the current L2 run.",
-        {"run_id": _STRING}, (),
+        "Read the current audit trail. For a large trail use action_id from its index to fetch recorded rows. "
+        "Continue with next_offset as offset and the same action_id. A partial page cannot prove absence.",
+        {"run_id": _STRING, "action_id": _STRING, "offset": {"type": "integer", "minimum": 0}}, (),
     ),
     "xstudio_save_ledger": _tool_schema(
         "Persist ticket-specific investigation findings for this L2 run.",
@@ -92,8 +93,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         {"work_order": _STRING, "campaign": _STRING, "database": _DATABASE}, ("work_order",),
     ),
     "xstudio_submit_proposal": _tool_schema(
-        "Complete the L2 investigation with a flat proposal. Preferred over kanban_complete "
-        "for submitting investigation results. The harness assembles full structured metadata.",
+        "Submit findings for independent review. The harness finishes the card automatically. "
+        "Cite each supporting audit action once. Never invent action IDs.",
         {
             "response_type": {"type": "string", "enum": [
                 "UPDATE", "QUESTION", "RESOLUTION", "L3_ESCALATION", "NEEDS_HUMAN_ACTION",
@@ -106,7 +107,10 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "claim_status": {"type": "string", "enum": [
                 "VERIFIED", "INFERRED", "UNVERIFIED", "CONTRADICTED",
             ]},
-            "action_id": _STRING,
+            "action_id": {"type": "string", "description": "Primary audit action supporting the finding."},
+            "additional_action_ids": {"type": "array", "items": {"type": "string"},
+                                      "minItems": 1, "maxItems": 15, "uniqueItems": True,
+                                      "description": "Other supporting audit actions from this same run."},
             "problem_summary": _STRING,
             "root_cause": {"type": "string", "description": "The established cause, when one was found. Feeds the governed knowledge base."},
             "resolution": {"type": "string", "description": "Required for RESOLUTION: the observed, verified outcome that answers or fixes the request. A diagnosis or proposed fix is not a resolution."},
@@ -420,6 +424,13 @@ def _validate_submit_proposal_inputs(
         claim_status = "UNVERIFIED"
 
     action_id = str(params.get("action_id") or "").strip()
+    extra = params.get("additional_action_ids", [])
+    if ("additional_action_ids" in params and
+            (not action_id or not isinstance(extra, list) or not 1 <= len(extra) <= 15
+             or any(not isinstance(v, str) or not v.strip() for v in extra)
+             or len({action_id, *(v.strip() for v in extra)}) != len(extra) + 1)):
+        return json.dumps({"ok": False, "error": "Supply action_id and 1-15 distinct additional_action_ids.",
+                           "retry_same_call": False}), None
     if claim_status == "VERIFIED" and not action_id:
         return json.dumps({
             "ok": False,
@@ -450,7 +461,7 @@ def _derive_proposal_metadata(fields: dict[str, Any], params: dict[str, Any]) ->
 
     evidence: list[dict[str, str]] = []
     if action_id:
-        evidence = [{"action_id": action_id}]
+        evidence = [{"action_id": v.strip()} for v in [action_id, *params.get("additional_action_ids", [])]]
     claim = {
         "id": "C1",
         "claim": summary,
@@ -544,8 +555,7 @@ def _submit_proposal_handler(params: dict[str, Any], **kwargs: Any) -> str:
         "claim_status": claim_status,
         "message": (
             f"Proposal accepted as {response_type} with {claim_status} claim. "
-            "Now call kanban_complete (no arguments needed: the harness attaches this proposal). "
-            "That finishes the card."
+            "The worker completes the card automatically."
         ),
     })
 
@@ -658,7 +668,7 @@ def _review_completion_metadata(args: dict[str, Any], context: dict[str, Any]) -
         "review_notes": notes[:2000],
         "recorded_by": "xstudio-l2-tools",
     }
-    merged = {**{k: v for k, v in record.items() if v not in (None, "")}, **metadata}
+    merged = {**metadata, **{k: v for k, v in record.items() if v not in (None, "")}}
     return None if merged == metadata else {"action": "modify", "args": {"metadata": merged}}
 
 
@@ -888,6 +898,8 @@ def _cleanup_session(task_id: str = "", **kwargs: Any) -> None:
         _session_calls.pop(session, None)
         _session_failures.pop(session, None)
         _session_context.pop(session, None)
+        _staged_completions.pop(session, None)
+        _redirected_empty_completions.discard(session)
 
 
 def _pre_llm_call(**kwargs: Any) -> dict[str, str]:
@@ -911,7 +923,7 @@ def _pre_llm_call(**kwargs: Any) -> dict[str, str]:
         "Reject unsupported causal assertions without broad schema exploration. "
         if context.get("pipeline_stage", "").lower() == "review" else
         "You are the WRITER: the evidence is on the card. Finish with xstudio_submit_proposal, "
-        "then kanban_complete with no arguments; if the evidence does not answer the ticket, choose "
+        "which finishes the card automatically. If the evidence does not answer the ticket, choose "
         "L3_ESCALATION, or QUESTION when only the requester can supply the missing identifier. "
     )
     return {
