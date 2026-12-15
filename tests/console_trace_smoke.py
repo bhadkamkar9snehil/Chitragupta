@@ -40,6 +40,12 @@ trace = dict(run=run, events=events, sampledAt=at(25), actions=[dict(ID="act-1",
              SqlText="SELECT Quantity FROM HeatSummary", RowsAffected=1)])
 def route(request):
     path = urlsplit(request.request.url).path
+    if path == "/":
+        return request.fulfill(path=web/"index.html", content_type="text/html")
+    if path.endswith("/users/demo"):
+        return request.fulfill(json={"ID":"demo","Name":"Asha","FullName":"Asha Shah"})
+    if path.endswith(("/tickets", "/sessions", "/conversations")):
+        return request.fulfill(json=[])
     if path.startswith("/api/l1/"):
         if path.endswith("/trace"):
             return request.fulfill(json=trace)
@@ -61,11 +67,15 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/*", route)
+    visits = []
+    page.on("request", lambda req: visits.append(urlsplit(req.url).path))
     page.set_default_timeout(7000)
     page.goto("http://localhost/admin#/runs/"+rid+"/trace")
     panel = page.get_by_role("region", name="Agent trace")
     expect(panel).to_be_visible()
     expect(panel.get_by_text("8,030 tokens", exact=True)).to_be_visible()
+    assert not any(path.endswith("/overview") for path in visits)
+    assert rid not in panel.inner_text()
     for width, height in [(1600,950),(768,1024),(375,812)]:
         page.set_viewport_size({"width": width, "height": height})
         panel.get_by_role("searchbox").fill("qwen")
@@ -126,6 +136,19 @@ with sync_playwright() as p:
     expect(panel.get_by_role("button", name="Pause")).to_have_count(0)
     panel.get_by_text("Live test", exact=True).click()
     expect(panel.get_by_text("HTTP 503", exact=True).locator("visible=true")).to_be_visible()
+    page.get_by_role("navigation", name="Suite").get_by_role("button", name="Tickets", exact=True).click()
+    expect(page.get_by_role("region", name="Tickets")).to_be_visible()
+    page.go_back()
+    expect(panel).to_be_visible()
+    page.goto("http://localhost/?user=demo")
+    expect(page.get_by_role("heading", name="Asha", exact=False)).to_be_visible()
+    if folder := os.environ.get("TRACE_SCREENSHOTS"):
+        page.screenshot(path=Path(folder)/"requester-home.png")
+    nav = page.get_by_role("navigation", name="Helpdesk")
+    nav.get_by_role("button", name="Messages", exact=True).click()
+    expect(page.locator("textarea").first).to_be_visible()
+    nav.get_by_role("button", name="Tickets", exact=True).click()
+    expect(page.get_by_role("heading", name="Tickets", exact=False).first).to_be_visible()
     assert not errors, errors
     browser.close()
     print("Trace inspector, IST, problems, export and >600 events passed at 1600, 768 and 375 px.")

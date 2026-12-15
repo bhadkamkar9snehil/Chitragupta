@@ -35,12 +35,11 @@ function Inspector({ step, close }: { step: TraceStep; close: () => void }) {
   const args = step.events.find(v => v.ArgsJson)?.ArgsJson;
   const pairs = [
     ["Started · IST", clock.format(step.start)], ["Duration", ms(elapsed(step))],
-    ["Worker", u.profile_name], ["Turn", e?.TurnID], ["Protocol", e?.Provider],
+    ["Turn", e?.TurnID], ["Provider", e?.Provider],
     ["Input tokens", t.input || null], ["Output tokens", t.output || null],
     ["First token", typeof u.ttft_ms === "number" ? ms(u.ttft_ms) : null],
     ["Finish reason", u.finish_reason], ["Messages removed", u.history_messages_dropped],
-    ["Database", sql?.DatabaseName], ["Rows", sql?.RowsAffected], ["Action ID", sql?.ID],
-    ["Card", e?.TaskID], ["Request ID", e?.ApiRequestID], ["Tool call ID", e?.ToolCallID],
+    ["Database", sql?.DatabaseName], ["Rows", sql?.RowsAffected],
   ].filter(([,v]) => v != null && v !== "");
   return <aside aria-label="Step inspector" className="trace-inspector min-w-0 space-y-4 bg-surface p-4 text-xs">
     <div className="flex items-start justify-between gap-2">
@@ -56,11 +55,14 @@ function Inspector({ step, close }: { step: TraceStep; close: () => void }) {
     <dl className="space-y-2">{pairs.map(([k,v]) => <div key={String(k)} className="flex justify-between gap-4">
       <dt className="shrink-0 text-muted-foreground">{String(k)}</dt><dd className="min-w-0 break-all text-right font-mono">{String(v)}</dd>
     </div>)}</dl>
-    {args && <Json label="Input" text={args} />}
-    {e?.ResultJson && <Json label="Result" text={e.ResultJson} />}
-    {sql?.SqlText && <pre className="scrollbar-thin overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-background p-3">{sql.SqlText}</pre>}
+    {(args || e?.ResultJson || sql?.SqlText) && <details>
+      <summary className="cursor-pointer font-medium">{sql ? "SQL query" : "Inputs and results"}</summary>
+      {args && <Json label="Input" text={args} />}
+      {e?.ResultJson && <Json label="Result" text={e.ResultJson} />}
+      {sql?.SqlText && <pre className="scrollbar-thin overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-background p-3">{sql.SqlText}</pre>}
+    </details>}
     <details className="border-t pt-3">
-      <summary className="cursor-pointer font-medium">Recorded fields</summary>
+      <summary className="cursor-pointer font-medium">Technical details and IDs</summary>
       <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-2xs">{JSON.stringify(sql ?? (step.events.length ? step.events : step), null, 2)}</pre>
     </details>
   </aside>;
@@ -129,8 +131,7 @@ export function RunTrace({ id, active }: { id: string; active: boolean }) {
           {issues.length > 0 && <button className="inline-flex items-center gap-1 text-destructive hover:underline" onClick={() => { setQuery(""); setFilter("Problems"); setPicked(issues[0].id); }}><CircleAlert className="size-4" />{issues.length} {issues.length === 1 ? "problem" : "problems"}</button>}
         </div>
         <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-          <span className="truncate font-mono">{id}</span>
-          <button type="button" className="p-1 hover:text-foreground" aria-label="Copy run ID" onClick={copy}><Copy className="size-3.5" /></button>
+          <button type="button" className="inline-flex items-center gap-1.5 py-1 hover:text-foreground" aria-label="Copy run ID" onClick={copy}><Copy className="size-3.5" />Copy reference</button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -145,7 +146,7 @@ export function RunTrace({ id, active }: { id: string; active: boolean }) {
     {data && <div className="trace-layout" data-open={!!selected}>
       <div className="min-w-0">
         <div className="space-y-2 border-b bg-surface p-3">
-          <SearchInput aria-label="Search trace" placeholder="Find a tool, action ID, model or result" value={query} onChange={e => setQuery(e.target.value)} />
+          <SearchInput aria-label="Search trace" placeholder="Search steps and results" value={query} onChange={e => setQuery(e.target.value)} />
           <div className="flex flex-wrap gap-1" role="group" aria-label="Filter steps">
             {categories.map(kind => <button key={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}
               className={cn("rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-surface-2", filter === kind && "bg-surface-3 font-semibold text-foreground")}>{kind}</button>)}

@@ -67,7 +67,7 @@ function ConversationList({ onNew }: { onNew: () => void }) {
         )}
         {groups.map(([label, items]) => (
           <section key={label} aria-label={label}>
-            <p className="sticky top-0 z-10 bg-surface/95 px-4 pb-1 pt-3 text-2xs font-semibold uppercase tracking-wider text-subtle-foreground backdrop-blur">{label}</p>
+            <p className="sticky top-0 z-10 bg-surface/95 px-4 pb-1 pt-3 text-2xs font-semibold text-subtle-foreground backdrop-blur">{label}</p>
             <ul>
               {items.map((s) => (
                 <li key={s.ID}>
@@ -284,7 +284,7 @@ export function Thread({ sessionId, draft, onBack }: { sessionId: string | null;
                     <p className="flex items-center gap-2 text-sm text-muted-foreground">
                       <span className="flex gap-0.5" aria-hidden>
                         {[0, 1, 2].map((i) => (
-                          <span key={i} className={cn("size-1 rounded-full bg-signal motion-safe:animate-pulse", i === 1 && "delay-150", i === 2 && "delay-300")} />
+                          <span key={i} className={cn("size-1 rounded-full bg-signal", i === 1 && "delay-150", i === 2 && "delay-300")} />
                         ))}
                       </span>
                       {live.status}…

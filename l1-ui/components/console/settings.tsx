@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { PageTitle, Panel } from "@/components/ui/viz";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
-import { applyBrand } from "@/components/helpdesk/app";
+import { applyBrand } from "@/components/helpdesk/brand";
 
 type Preset = { id: string; name: string; kind: AiSettings["kind"]; baseUrl: string; key: boolean; note: string };
 
@@ -451,7 +451,7 @@ function AppearanceForm({ initial, onSaved }: { initial: AllSettings["widget"]; 
         </Card>
       </div>
       <div className="xl:col-span-2">
-        <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">Preview</p>
+        <p className="mb-2 text-2xs font-semibold text-subtle-foreground">Preview</p>
         <div className="overflow-hidden rounded-xl border bg-background shadow-pop">
           <div className="border-b bg-surface p-4">
             <div className="flex items-center gap-2">
@@ -522,4 +522,3 @@ function Snippet({ code }: { code: string }) {
     </div>
   );
 }
-

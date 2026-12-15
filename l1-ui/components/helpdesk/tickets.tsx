@@ -194,7 +194,7 @@ function TicketDetail({ id }: { id: string }) {
               {!ticket.Timeline?.some((t) => t.Kind === "reply") && (
                 <li className="relative flex gap-3">
                   <span className="relative z-10 grid size-8 shrink-0 place-items-center rounded-full border bg-surface text-subtle-foreground">
-                    <CircleDot className="size-4 motion-safe:animate-pulse" aria-hidden />
+                    <CircleDot className="size-4" aria-hidden />
                   </span>
                   <p className="pt-1.5 text-sm text-muted-foreground">The support team is investigating. Their reply will appear here, usually within a few hours.</p>
                 </li>
@@ -276,7 +276,7 @@ function TicketDetail({ id }: { id: string }) {
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">{label}</p>
+      <p className="text-2xs font-semibold text-subtle-foreground">{label}</p>
       <div className="mt-1 whitespace-nowrap">{children}</div>
     </div>
   );

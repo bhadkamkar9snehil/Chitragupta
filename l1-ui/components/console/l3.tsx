@@ -202,13 +202,13 @@ function Detail({ e, engineer, askEngineer, onBack, onChanged, onOpenRun, onOpen
           <div className="min-w-0 space-y-5 @3xl:col-span-3">
             {sections.filter(([, v]) => v).map(([k, v]) => (
               <section key={k}>
-                <h3 className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">{k}</h3>
+                <h3 className="text-2xs font-semibold text-subtle-foreground">{k}</h3>
                 <div className="mt-1.5 rounded-xl border bg-surface p-4"><RichText compact>{String(v)}</RichText></div>
               </section>
             ))}
             {e.L3Remarks && (
               <section>
-                <h3 className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">L3 notes</h3>
+                <h3 className="text-2xs font-semibold text-subtle-foreground">L3 notes</h3>
                 <p className="mt-1.5 whitespace-pre-wrap rounded-xl border bg-surface-2 p-4 text-sm">{e.L3Remarks}</p>
               </section>
             )}
@@ -271,7 +271,7 @@ function TicketContext({ ticket, loading, onOpenFull }: { ticket: Ticket | null;
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
-            <p className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">Ticket context · stays inside L3</p>
+            <p className="text-2xs font-semibold text-subtle-foreground">Ticket context · stays inside L3</p>
             {loading ? <Skeleton className="mt-2 h-6 w-64" /> : ticket ? (
               <>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -299,4 +299,3 @@ function TicketContext({ ticket, loading, onOpenFull }: { ticket: Ticket | null;
     </section>
   );
 }
-

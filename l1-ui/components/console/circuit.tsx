@@ -420,7 +420,7 @@ function stateClass(state: StationState) {
 }
 
 function StateDot({ state }: { state: StationState }) {
-  return <span className={cn("size-2 shrink-0 rounded-full", state === "done" ? "bg-signal" : state === "active" ? "bg-signal motion-safe:animate-pulse" : state === "pending" ? "bg-border-strong" : "border border-border-strong")} aria-label={state} />;
+  return <span className={cn("size-2 shrink-0 rounded-full", state === "done" ? "bg-signal" : state === "active" ? "bg-signal" : state === "pending" ? "bg-border-strong" : "border border-border-strong")} aria-label={state} />;
 }
 
 function Station({ id, state, title, sub, pick, onPick, children, compact, signal }: {
@@ -452,7 +452,7 @@ function Station({ id, state, title, sub, pick, onPick, children, compact, signa
 function Group({ label, state, children }: { label: string; state: StationState; children: ReactNode }) {
   return (
     <div className={cn("rounded-2xl border border-dashed p-2", state === "active" && "border-signal", state === "skipped" && "opacity-60")}>
-      <p className="px-1 pb-1.5 font-mono text-2xs uppercase tracking-wider text-subtle-foreground">{label}</p>
+      <p className="px-1 pb-1.5 font-mono text-2xs text-subtle-foreground">{label}</p>
       <div className="space-y-1.5">{children}</div>
     </div>
   );
@@ -546,7 +546,7 @@ function FindingDetail({ finding }: { finding: WalkFinding & { origin: string } 
         { k: "confidence", v: pct(finding.confidence) },
         { k: "matched on", v: finding.value ?? "—" },
         { k: "found by", v: finding.origin },
-        ...(finding.action_id ? [{ k: "audit id", v: finding.action_id.slice(0, 8) + "…", copy: finding.action_id }] : []),
+        ...(finding.action_id ? [{ k: "audit", v: "Copy reference", copy: finding.action_id }] : []),
       ]} />
     </div>
   );
@@ -573,8 +573,7 @@ function EventDetail({ event, run, took }: { event: TraceEvent; run: Run; took?:
         { k: "duration", v: took && took.ms == null ? "waited in the worker queue" : took?.estimated ? `≈${ms(took.ms)} since the previous step` : ms(took?.ms ?? event.DurationMs) },
         { k: "at", v: when(event.EventOn) },
         ...(event.Model ? [{ k: "model", v: event.Model }] : []),
-        ...(event.ToolName ? [{ k: "stage id", v: event.ToolName, copy: event.ToolName }] : []),
-        { k: "trace id", v: event.ID.slice(0, 8) + "…", copy: event.ID },
+        { k: "trace id", v: "Copy reference", copy: event.ID },
       ]} />
     </div>
   );

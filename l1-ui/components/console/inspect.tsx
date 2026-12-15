@@ -38,7 +38,7 @@ export function InspectorBlock({
   return (
     <section className={cn("overflow-hidden rounded-lg border bg-background", className)} aria-label={label}>
       <div className="flex items-center gap-2 border-b bg-surface-2 px-3 py-2">
-        <span className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">{label}</span>
+        <span className="text-2xs font-semibold text-subtle-foreground">{label}</span>
         <span className="ml-auto text-2xs text-subtle-foreground">{kind === "sql" ? "SQL" : "Raw"}</span>
         <Button type="button" variant="ghost" size="icon-sm" aria-label={`Copy ${label}`} onClick={copy}>
           {copied ? <Check className="text-success" /> : <Copy />}

@@ -1,7 +1,10 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Bot, CheckCircle2, Inbox, MessagesSquare, ThumbsDown, Ticket as TicketIcon, UserRound } from "lucide-react";
+import { VIEWS, type ViewId } from "./conversation-views";
+import { ArrowLeft, MessagesSquare, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { api, type Message, type Session, type Ticket, type User } from "@/lib/api";
 import { ago, plain, ticketLabel, whenShort } from "@/lib/format";
@@ -16,17 +19,6 @@ import { Outcome } from "./runs";
 // One place for every L1 conversation, laid out like a support inbox:
 // views -> conversation list -> the conversation -> who it is and what it led to.
 // Your own chats (as the acting engineer) are live and can be continued; everyone else's are read-only.
-
-export type ViewId = "mine" | "all" | "open" | "ticket" | "answered" | "negative" | "solved";
-export const VIEWS: { id: ViewId; label: string; icon: typeof Inbox; match: (s: Session, me: string | null) => boolean }[] = [
-  { id: "mine", label: "My chats", icon: UserRound, match: (s, me) => !!me && s.UserID?.toUpperCase() === me },
-  { id: "all", label: "All conversations", icon: Inbox, match: () => true },
-  { id: "open", label: "Open", icon: MessagesSquare, match: (s) => s.Status !== "resolved" },
-  { id: "ticket", label: "Raised a ticket", icon: TicketIcon, match: (s) => !!s.TicketNo },
-  { id: "answered", label: "Answered by assistant", icon: Bot, match: (s) => !s.TicketNo },
-  { id: "negative", label: "Marked not helpful", icon: ThumbsDown, match: (s) => (s.Negative ?? 0) > 0 },
-  { id: "solved", label: "Solved", icon: CheckCircle2, match: (s) => s.Status === "resolved" },
-];
 
 export function ConversationsView({ view, onView, onCounts, showPicker, sessionId, onSelect, onOpenTicket, onOpenRun, engineer, askEngineer }: {
   view: ViewId;
@@ -48,9 +40,9 @@ export function ConversationsView({ view, onView, onCounts, showPicker, sessionI
   // Reload when the open conversation changes, so a chat you just started appears in the list.
   useEffect(() => {
     const load = () => api.admin.conversations({}).then(setRows).catch((e: Error) => toast.error(e.message));
-    const first = setTimeout(load, sessionId === "new" ? 0 : 150);
-    const poll = setInterval(load, 20_000);
-    return () => { clearTimeout(first); clearInterval(poll); };
+    const first = setTimeout(load, 0);
+    const stopPolling = pollVisible(load, 20_000);
+    return () => { clearTimeout(first); stopPolling(); };
   }, [sessionId]);
 
   const all = useMemo(() => rows ?? [], [rows]);
@@ -113,7 +105,7 @@ export function ConversationsView({ view, onView, onCounts, showPicker, sessionI
         ) : sessionId ? (
           <ReadOnly key={sessionId} id={sessionId} session={selected} onBack={() => onSelect(null)} />
         ) : (
-          <Empty className="m-auto" icon={<MessagesSquare className="size-5" />} title="Pick a conversation">Your own chats can be continued here; anyone else&apos;s show what the assistant decided and which knowledge it used.</Empty>
+          <Empty className="m-auto" icon={<MessagesSquare className="size-5" />} title="Select a conversation">Your own chats can be continued here; anyone else&apos;s show what the assistant decided and which knowledge it used.</Empty>
         )}
       </div>
 
@@ -174,7 +166,7 @@ function Details({ session, others, onSelect, onOpenTicket, onOpenRun }: { sessi
         { k: "Started", v: whenShort(session.CreatedOn) },
       ]} />
       <div>
-        <h3 className="pb-2 text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">Led to</h3>
+        <h3 className="pb-2 text-2xs font-semibold text-subtle-foreground">Led to</h3>
         {!session.TicketNo ? (
           <p className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">Answered by the assistant. No ticket was raised.</p>
         ) : !shownTicket ? <Skeleton className="h-24" /> : (
@@ -190,7 +182,7 @@ function Details({ session, others, onSelect, onOpenTicket, onOpenRun }: { sessi
       </div>
       {others.length > 0 && (
         <div>
-          <h3 className="pb-2 text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">Other conversations</h3>
+          <h3 className="pb-2 text-2xs font-semibold text-subtle-foreground">Other conversations</h3>
           <ul className="space-y-1">
             {others.map((s) => (
               <li key={s.ID}>

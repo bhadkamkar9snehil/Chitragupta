@@ -79,8 +79,7 @@ export function Tag({ children, className, mono, variant = "default" }: { childr
 export function QueueRow({ selected, onClick, avatar, children }: { selected?: boolean; onClick: () => void; avatar?: React.ReactNode; children: React.ReactNode }) {
   return (
     <li className="border-b">
-      <button onClick={onClick} aria-current={selected ? "true" : undefined} className={cn("relative w-full px-3 py-3 text-left hover:bg-surface-2", selected && "bg-surface-2", avatar && "flex gap-3")}>
-        {selected && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-signal" aria-hidden />}
+      <button onClick={onClick} aria-current={selected ? "true" : undefined} className={cn("relative w-full px-3 py-3 text-left hover:bg-surface-2", selected && "bg-signal-soft", avatar && "flex gap-3")}>
         {avatar}
         {avatar ? <span className="min-w-0 flex-1">{children}</span> : children}
       </button>

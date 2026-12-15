@@ -1,5 +1,7 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CornerDownRight, KanbanSquare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -67,10 +69,10 @@ export function BoardView({ onOpenTicket, onOpenRun }: { onOpenTicket: (ticketNo
         });
     };
     load();
-    const poll = setInterval(load, 15_000);
+    const stopPolling = pollVisible(load, 15_000);
     return () => {
       alive = false;
-      clearInterval(poll);
+      stopPolling();
     };
   }, []);
 
@@ -106,7 +108,17 @@ export function BoardView({ onOpenTicket, onOpenRun }: { onOpenTicket: (ticketNo
   };
 
   const tasks = useMemo(() => (board?.tasks ?? []).map((t) => ({ ...t, ...parseTask(t) })), [board]);
-  const later = (t: Task) => tasks.find((o) => o.ticket === t.ticket && o.id !== t.id && (o.createdAt ?? 0) > (t.createdAt ?? 0));
+  const latest = useMemo(() => {
+    const byTicket = new Map<string, Task>();
+    for (const task of tasks) {
+      if (task.ticket && (task.createdAt ?? 0) > (byTicket.get(task.ticket)?.createdAt ?? 0)) byTicket.set(task.ticket, task);
+    }
+    return byTicket;
+  }, [tasks]);
+  const later = (task: Task) => {
+    const next = task.ticket ? latest.get(task.ticket) : undefined;
+    return next && (next.createdAt ?? 0) > (task.createdAt ?? 0) ? next : undefined;
+  };
   const columns = COLUMNS.filter((c) => ["ready", "running", "review", "blocked", "done"].includes(c) || tasks.some((t) => t.status === c))
     .map((c) => ({ id: c, tasks: tasks.filter((t) => t.status === c).sort((x, y) => (y.completedAt ?? y.createdAt ?? 0) - (x.completedAt ?? x.createdAt ?? 0)) }));
   const active = tasks.filter((t) => !["done", "blocked", "archived"].includes(t.status));
@@ -153,7 +165,7 @@ export function BoardView({ onOpenTicket, onOpenRun }: { onOpenTicket: (ticketNo
           <div className="flex flex-wrap items-start gap-3 px-4 pb-4 pt-3 md:min-h-128 md:items-stretch lg:px-6">
             <EmptyLine items={columns.filter((c) => !c.tasks.length).map((c) => ({ name: c.id, dot: STATUS_DOT[c.id] }))} />
             {columns.filter((c) => c.tasks.length).map((c) => (
-              <Column key={c.id} name={c.id} count={c.tasks.length} dot={STATUS_DOT[c.id]} hint={c.id === "blocked" ? `${superseded.length} superseded` : c.id === "running" ? "wip 1" : undefined}>
+              <Column key={c.id} name={c.id} count={c.tasks.length} dot={STATUS_DOT[c.id]} hint={c.id === "blocked" ? `${superseded.length} superseded` : c.id === "running" ? "One at a time" : undefined}>
                 {c.tasks.map((t) => <TaskCard key={t.id} task={t} next={later(t)} onOpen={() => setOpen(t)} />)}
               </Column>
             ))}
@@ -203,7 +215,6 @@ export function BoardView({ onOpenTicket, onOpenRun }: { onOpenTicket: (ticketNo
               </div>
             )}
             <Attributes rows={[
-              { k: "task", v: open.id, copy: open.id },
               { k: "status", v: open.status, tone: open.status === "blocked" ? "warn" : open.status === "done" ? undefined : "signal" },
               { k: "priority", v: `${open.priority ?? "—"} · ${PRIORITY[open.priority ?? ""] ?? "other"}` },
               { k: "created", v: age(open.createdAt) },
@@ -211,8 +222,8 @@ export function BoardView({ onOpenTicket, onOpenRun }: { onOpenTicket: (ticketNo
               ...(open.error && open.error !== "None" ? [{ k: "error", v: open.error, tone: "warn" as const }] : []),
             ]} />
             <details>
-              <summary className="cursor-pointer text-xs text-subtle-foreground hover:text-foreground">Task payload</summary>
-              <InspectorBlock className="mt-2" label="Task payload" text={open.body} />
+              <summary className="cursor-pointer text-xs text-subtle-foreground hover:text-foreground">Technical details</summary>
+              <InspectorBlock className="mt-2" label={open.id} text={open.body} />
             </details>
           </div>
         )}
@@ -240,11 +251,11 @@ function parseTask(t: KanbanTask) {
 
 const PRIORITY: Record<string, string> = { "30": "review", "20": "rework", "10": "new investigation" };
 const STATUS_DOT: Record<string, string> = {
-  triage: "bg-border-strong", todo: "bg-border-strong", ready: "bg-muted-foreground", running: "bg-signal motion-safe:animate-pulse",
+  triage: "bg-border-strong", todo: "bg-border-strong", ready: "bg-muted-foreground", running: "bg-signal",
   review: "bg-muted-foreground", blocked: "bg-warning", done: "bg-signal-muted",
 };
 const STAGE_DOT: Record<string, string> = {
-  "Being investigated": "bg-signal motion-safe:animate-pulse", "Update posted": "bg-muted-foreground", "With the support team": "bg-muted-foreground",
+  "Being investigated": "bg-signal", "Update posted": "bg-muted-foreground", "With the support team": "bg-muted-foreground",
   "Escalated to specialist": "bg-warning", "Waiting for your reply": "bg-muted-foreground", Resolved: "bg-signal-muted",
 };
 
@@ -254,7 +265,7 @@ function Column({ name, count, dot, hint, children }: { name: string; count: num
       <header className="flex items-center gap-2 px-2.5 pb-2 pt-1.5">
         <span className={cn("size-2 rounded-full", dot)} aria-hidden />
         <h2 className="text-meta font-semibold capitalize">{name}</h2>
-        {hint && <span className="font-mono text-2xs text-subtle-foreground">{hint}</span>}
+        {hint && <span className="text-xs text-subtle-foreground">{hint}</span>}
         <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">{count}</span>
       </header>
       <ul className="scrollbar-thin max-h-128 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-xl border bg-surface p-1.5 md:max-h-none">{children}</ul>
@@ -270,26 +281,26 @@ function TaskCard({ task: t, next, onOpen }: { task: Task; next?: Task; onOpen: 
       <button onClick={onOpen} className={cn("w-full rounded-xl border bg-canvas p-3 text-left hover:border-border-strong", t.status === "running" && "border-signal", t.status === "blocked" && !stale && "border-warning/50", stale && "opacity-60 hover:opacity-100")}>
         <span className="flex items-center gap-2 font-mono text-xs">
           <span className={cn("rounded px-1.5 py-0.5 text-2xs", t.kind === "Review" ? "bg-surface-3 text-foreground" : t.kind === "Rework" ? "bg-warning-soft text-warning" : "bg-signal-soft text-signal")}>
-            {t.kind.toLowerCase()}{t.kind !== "Investigation" ? ` · c${t.cycle}` : ""}
+            {t.kind.toLowerCase()}{t.kind !== "Investigation" ? ` · round ${t.cycle}` : ""}
           </span>
           <span className="text-foreground">{ticketLabel(t.ticket)}</span>
           <span className="ml-auto text-subtle-foreground">{age(t.completedAt ?? t.startedAt ?? t.createdAt)}</span>
         </span>
         {t.response && (
-          <span className="mt-2 block truncate font-mono text-2xs">
+          <span className="mt-2 block truncate text-xs">
             <span className="text-subtle-foreground">proposes </span>
             <span className="text-foreground">{outcomeLabel(t.response).toLowerCase()}</span>
             {t.evidence && <span className={t.evidence === "COMPLETE" ? "text-signal" : "text-warning"}> · {t.evidence.toLowerCase()}</span>}
           </span>
         )}
-        <span className="mt-2 flex items-center gap-2 font-mono text-2xs text-subtle-foreground">
+        <span className="mt-2 flex items-center gap-2 text-xs text-subtle-foreground">
           <span className="truncate">{AGENT[t.assignee ?? ""]?.name.toLowerCase() ?? t.assignee ?? "unassigned"}</span>
           {took != null && <span className="ml-auto shrink-0">took {duration(took)}</span>}
         </span>
         {t.status === "blocked" && (
           <span className={cn("mt-2 flex items-start gap-1.5 text-2xs", stale ? "text-subtle-foreground" : "text-warning")}>
             {stale ? <CornerDownRight className="mt-px size-3 shrink-0" aria-hidden /> : <AlertTriangle className="mt-px size-3 shrink-0" aria-hidden />}
-            <span className="line-clamp-2">{stale ? `superseded by ${next!.kind.toLowerCase()} · c${next!.cycle}` : t.error && t.error !== "None" ? t.error : "blocked · waiting on a person"}</span>
+            <span className="line-clamp-2">{stale ? `Replaced by ${next!.kind.toLowerCase()} · round ${next!.cycle}` : t.error && t.error !== "None" ? t.error : "blocked · waiting on a person"}</span>
           </span>
         )}
       </button>
@@ -343,11 +354,11 @@ function TicketCard({ ticket: t, stage, onOpen }: { ticket: Ticket; stage: strin
         </span>
         <span className="mt-2 line-clamp-2 block text-meta leading-snug">{t.BriefDetails}</span>
         {last?.ResponseType && (
-          <span className="mt-2 block truncate font-mono text-2xs">
+          <span className="mt-2 block truncate text-xs">
             <span className="text-subtle-foreground">L2 said </span><span className="text-foreground">{outcomeLabel(last.ResponseType).toLowerCase()}</span>
           </span>
         )}
-        <span className="mt-2 flex items-center gap-2 font-mono text-2xs text-subtle-foreground">
+        <span className="mt-2 flex items-center gap-2 text-xs text-subtle-foreground">
           <span className="truncate">{(t.FirstLastName ?? "requester").toLowerCase()}</span>
           {t.Area && t.Area !== "Common" && <span className="ml-auto shrink-0">{t.Area.toLowerCase()}</span>}
         </span>

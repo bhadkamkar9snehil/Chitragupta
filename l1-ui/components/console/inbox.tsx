@@ -1,5 +1,7 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Bot, CheckCircle2, Clock, Headset, Inbox, Layers, PanelLeftClose, PanelLeftOpen, RefreshCw, User as UserIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -25,7 +27,6 @@ export function InboxView({ ticketId, onSelect, onOpenRun }: { ticketId: string 
   const [area, setArea] = useState("");
   const [source, setSource] = useState("");
   const [rows, setRows] = useState<Ticket[] | null>(null);
-  const [all, setAll] = useState<Ticket[]>([]);
   const [lookups, setLookups] = useState<{ areas: string[]; sources: string[] }>({ areas: [], sources: [] });
   const [tick, setTick] = useState(0);
   const [collapsedTicketId, setCollapsedTicketId] = useState<string | null>(null);
@@ -39,20 +40,19 @@ export function InboxView({ ticketId, onSelect, onOpenRun }: { ticketId: string 
   useEffect(() => {
     const t = setTimeout(() => {
       api.admin.tickets({ q: q || undefined, area: area || undefined, source: source || undefined }).then((r) => {
-        setAll(r);
         setRows(r);
       }).catch((e: Error) => toast.error(e.message));
-    }, 200);
+    }, q ? 180 : 0);
     return () => clearTimeout(t);
   }, [q, area, source, tick]);
 
   useEffect(() => {
-    const poll = setInterval(() => setTick((n) => n + 1), 60_000);
-    return () => clearInterval(poll);
+    const stopPolling = pollVisible(() => setTick((n) => n + 1), 60_000);
+    return () => stopPolling();
   }, []);
 
   const shown = useMemo(() => (rows ?? []).filter((t) => !view || t.StateTone === view), [rows, view]);
-  const count = (id: string) => all.filter((t) => !id || t.StateTone === id).length;
+  const count = (id: string) => (rows ?? []).filter((t) => !id || t.StateTone === id).length;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -254,7 +254,7 @@ function TicketWorkspace({ id, onBack, onOpenRun, drawerOpen, onDrawerToggle }: 
         />
         {ids.length > 0 && (
           <div>
-            <p className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">Identifiers</p>
+            <p className="text-2xs font-semibold text-subtle-foreground">Identifiers</p>
             <div className="mt-2 flex flex-wrap gap-1">{ids.map((i) => <Tag key={i} mono>{i}</Tag>)}</div>
           </div>
         )}

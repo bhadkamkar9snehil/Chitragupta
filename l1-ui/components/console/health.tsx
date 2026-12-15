@@ -1,5 +1,7 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { useCallback, useEffect, useState } from "react";
 import { Activity, AlertTriangle, CheckCircle2, Clock3, Cpu, Gauge, HeartPulse, ListChecks, RefreshCw, ShieldCheck, Wrench } from "lucide-react";
 import { ops, type Performance, type Probe, type RuntimeStatus } from "@/lib/api";
@@ -35,8 +37,8 @@ export function HealthView({ onOpenRun }: { onOpenRun: (id: string) => void }) {
 
   useEffect(() => {
     const first = setTimeout(load, 0);
-    const poll = setInterval(load, 60_000);
-    return () => { clearTimeout(first); clearInterval(poll); };
+    const stopPolling = pollVisible(load, 60_000);
+    return () => { clearTimeout(first); stopPolling(); };
   }, [load]);
 
   const s = status?.data;

@@ -10,35 +10,42 @@ import { api, type Ticket, type User } from "@/lib/api";
 import { displayName, ticketLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Avatar, Dialog, Kbd, SearchInput, StatePill, Tip, TooltipProvider } from "@/components/ui/primitives";
-import { applyBrand, BrandMark } from "@/components/helpdesk/app";
-import { InboxView } from "./inbox";
-import { ConversationsView, VIEWS as CONVERSATION_VIEWS, type ViewId } from "./conversations";
-import { ReportsView } from "./reports";
-import { SettingsView } from "./settings";
-import { OverviewView } from "./overview";
-import { LiveView } from "./live";
-import { BoardView } from "./board";
-import { RunsView } from "./runs";
-import { L3View } from "./l3";
-import { AgentsView } from "./agents";
-import { LogsView } from "./logs";
-import { HealthView } from "./health";
+import { applyBrand, BrandMark } from "@/components/helpdesk/brand";
+import { VIEWS as CONVERSATION_VIEWS, type ViewId } from "./conversation-views";
+import dynamic from "next/dynamic";
+
+function LoadingDesk() {
+  return <div role="status" className="p-5 text-sm text-muted-foreground">Loading…</div>;
+}
+
+const InboxView = dynamic(() => import("./inbox").then(m => m.InboxView), { loading: LoadingDesk });
+const ConversationsView = dynamic(() => import("./conversations").then(m => m.ConversationsView), { loading: LoadingDesk });
+const ReportsView = dynamic(() => import("./reports").then(m => m.ReportsView), { loading: LoadingDesk });
+const SettingsView = dynamic(() => import("./settings").then(m => m.SettingsView), { loading: LoadingDesk });
+const OverviewView = dynamic(() => import("./overview").then(m => m.OverviewView), { loading: LoadingDesk });
+const LiveView = dynamic(() => import("./live").then(m => m.LiveView), { loading: LoadingDesk });
+const BoardView = dynamic(() => import("./board").then(m => m.BoardView), { loading: LoadingDesk });
+const RunsView = dynamic(() => import("./runs").then(m => m.RunsView), { loading: LoadingDesk });
+const L3View = dynamic(() => import("./l3").then(m => m.L3View), { loading: LoadingDesk });
+const AgentsView = dynamic(() => import("./agents").then(m => m.AgentsView), { loading: LoadingDesk });
+const LogsView = dynamic(() => import("./logs").then(m => m.LogsView), { loading: LoadingDesk });
+const HealthView = dynamic(() => import("./health").then(m => m.HealthView), { loading: LoadingDesk });
 
 // One route shape for the whole suite: #/<view>/<id>
 export type View = "overview" | "live" | "board" | "inbox" | "conversations" | "runs" | "l3" | "agents" | "health" | "logs" | "reports" | "settings";
 export type ConsoleRoute = { view: View; id?: string | null };
 
 const GROUPS: { label: string; items: { view: View; label: string; icon: typeof Inbox }[] }[] = [
-  { label: "Operate", items: [
-    { view: "overview", label: "Command centre", icon: Gauge },
-    { view: "live", label: "Live engineer", icon: Radio },
-    { view: "board", label: "Board", icon: KanbanSquare },
+  { label: "Monitor", items: [
+    { view: "overview", label: "Overview", icon: Gauge },
+    { view: "live", label: "Live activity", icon: Radio },
+    { view: "board", label: "Task board", icon: KanbanSquare },
   ] },
-  { label: "Desks", items: [
+  { label: "Support", items: [
     { view: "inbox", label: "Tickets", icon: Inbox },
-    { view: "conversations", label: "L1 · Conversations", icon: MessagesSquare },
-    { view: "runs", label: "L2 · Investigations", icon: Bot },
-    { view: "l3", label: "L3 · Escalations", icon: ShieldAlert },
+    { view: "conversations", label: "Conversations", icon: MessagesSquare },
+    { view: "runs", label: "Investigations", icon: Bot },
+    { view: "l3", label: "Escalations", icon: ShieldAlert },
   ] },
   { label: "System", items: [
     { view: "health", label: "Pipeline health", icon: HeartPulse },
@@ -69,7 +76,7 @@ const safe = <T,>(fn: () => T, fallback: T) => {
 };
 
 export function Console() {
-  const [route, setRoute] = useState<ConsoleRoute>({ view: "overview" });
+  const [route, setRoute] = useState<ConsoleRoute | null>(null);
   const [palette, setPalette] = useState(false);
   const [brand, setBrand] = useState("XBatch Helpdesk");
   const [engineer, setEngineer] = useState<User | null>(null);
@@ -106,9 +113,12 @@ export function Console() {
     };
   }, []);
 
+  if (!route) return <LoadingDesk />;
+
   const go = (view: View, id?: string | null) => {
     setRoute({ view, id: id ?? null });
-    history.replaceState(null, "", `#/${view}${id ? `/${encodeURIComponent(id)}` : ""}`);
+    const hash = `#/${view}${id ? `/${encodeURIComponent(id)}` : ""}`;
+    if (location.hash !== hash) history.pushState(null, "", hash);
   };
   const setId = (id: string | null) => go(route.view, id);
 
@@ -120,8 +130,7 @@ export function Console() {
             <BrandMark name={brand} compact />
             {!navCollapsed && (
               <span className="hidden min-w-0 flex-1 xl:block">
-                <span className="block truncate text-sm font-semibold leading-tight">Helpdesk suite</span>
-                <span className="block truncate text-2xs text-subtle-foreground">{brand}</span>
+                <span className="block truncate text-sm font-semibold leading-tight">{brand}</span>
               </span>
             )}
           </div>
@@ -142,7 +151,7 @@ export function Console() {
               onClick={() => go("conversations", "new")}
               aria-label="New chat"
               aria-current={route.view === "conversations" && route.id === "new" ? "page" : undefined}
-              className={cn("mx-auto mb-1 flex size-10 items-center justify-center gap-2 rounded-lg bg-foreground text-sm font-medium text-background hover:opacity-90", !navCollapsed && "xl:h-9 xl:w-full xl:rounded-full", route.view === "conversations" && route.id === "new" && "ring-2 ring-ring ring-offset-2 ring-offset-canvas")}
+              className={cn("mx-auto mb-1 flex size-10 items-center justify-center gap-2 rounded-lg bg-foreground text-sm font-medium text-background hover:opacity-90", !navCollapsed && "xl:h-9 xl:w-full xl:rounded-lg", route.view === "conversations" && route.id === "new" && "ring-2 ring-ring ring-offset-2 ring-offset-canvas")}
             >
               <MessageSquarePlus className="size-4" aria-hidden />
               {!navCollapsed && <span className="hidden xl:inline">New chat</span>}
@@ -150,7 +159,7 @@ export function Console() {
           </Tip>
           {GROUPS.map((g, groupIndex) => (
             <div key={g.label} className={cn("w-full", navCollapsed ? "py-1" : "mt-2", navCollapsed && groupIndex > 0 && "mt-1 border-t pt-2")}>
-              {!navCollapsed && <p className="hidden px-2.5 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-subtle-foreground xl:block">{g.label}</p>}
+              {!navCollapsed && <p className="hidden px-2.5 pb-1 pt-2 text-2xs font-semibold text-subtle-foreground xl:block">{g.label}</p>}
               <div className="space-y-0.5">
                 {g.items.flatMap((n) => [
                   <Tip key={n.view} label={n.label} side="right">
@@ -161,7 +170,7 @@ export function Console() {
                       className={cn(
                         "mx-auto flex size-10 items-center justify-center gap-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground",
                         !navCollapsed && "xl:h-9 xl:w-full xl:justify-start xl:px-2.5",
-                        route.view === n.view && (navCollapsed ? "bg-signal-soft text-signal" : "bg-surface-2 text-foreground"),
+                        route.view === n.view && "bg-signal-soft font-semibold text-signal",
                       )}
                     >
                       <n.icon className={cn("size-4.5 xl:size-4", n.view === "live" && "text-signal")} aria-hidden />
@@ -189,10 +198,10 @@ export function Console() {
             </div>
           ))}
           <div className="mt-auto w-full space-y-0.5 pt-3">
-            <button onClick={() => setPicking(true)} className={cn("mx-auto flex size-10 items-center justify-center gap-2.5 rounded-lg text-left hover:bg-surface-2", !navCollapsed && "xl:h-auto xl:w-full xl:justify-start xl:p-2")} aria-label="Choose who you are">
+            <button onClick={() => setPicking(true)} className={cn("mx-auto flex size-10 items-center justify-center gap-2.5 rounded-lg text-left hover:bg-surface-2", !navCollapsed && "xl:h-auto xl:w-full xl:justify-start xl:p-2")} aria-label="Select account">
               {engineer ? <Avatar name={displayName(engineer)} className="size-7" /> : <UserRound className="size-4 text-muted-foreground" aria-hidden />}
               {!navCollapsed && <span className="hidden min-w-0 xl:block">
-                <span className="block truncate text-meta font-medium">{engineer ? displayName(engineer) : "Choose who you are"}</span>
+                <span className="block truncate text-meta font-medium">{engineer ? displayName(engineer) : "Select account"}</span>
                 <span className="block text-2xs text-subtle-foreground">{engineer ? "Acting engineer" : "Needed for L3 actions"}</span>
               </span>}
             </button>
@@ -243,7 +252,7 @@ export function Console() {
         </main>
         <MobileTabs view={route.view} go={go} onMore={() => setMore(true)} />
       </div>
-      <Dialog open={more} onOpenChange={setMore} title="Menu" description={engineer ? `Acting as ${displayName(engineer)}` : "Choose who you are for L3 actions and chats"}>
+      <Dialog open={more} onOpenChange={setMore} title="Menu" description={engineer ? `Acting as ${displayName(engineer)}` : "Select account for L3 actions and chats"}>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => { setMore(false); go("conversations", "new"); }} className="flex h-11 items-center justify-center gap-2 rounded-lg bg-foreground text-sm font-medium text-background"><MessageSquarePlus className="size-4" aria-hidden />New chat</button>
@@ -251,7 +260,7 @@ export function Console() {
           </div>
           {GROUPS.map((g) => (
             <div key={g.label}>
-              <p className="pb-1 font-mono text-2xs uppercase tracking-wider text-subtle-foreground">{g.label}</p>
+              <p className="pb-1 font-mono text-2xs text-subtle-foreground">{g.label}</p>
               <div className="grid grid-cols-2 gap-1">
                 {g.items.map((n) => (
                   <button key={n.view} onClick={() => { setMore(false); go(n.view); }} aria-current={route.view === n.view ? "page" : undefined}

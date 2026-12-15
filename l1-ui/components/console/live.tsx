@@ -1,5 +1,7 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { useEffect, useRef, useState } from "react";
 import { Radio } from "lucide-react";
 import { toast } from "sonner";
@@ -35,7 +37,7 @@ function RowTable({ rows }: { rows: Record<string, unknown>[] }) {
   return (
     <div className="scrollbar-thin max-h-72 overflow-auto rounded-md border">
       <table className="w-full min-w-max text-2xs">
-        <thead className="sticky top-0 z-10 bg-surface-2 text-left uppercase tracking-wider text-subtle-foreground">
+        <thead className="sticky top-0 z-10 bg-surface-2 text-left text-subtle-foreground">
           <tr>{columns.map((c) => <th key={c} className="whitespace-nowrap px-2.5 py-2 font-semibold">{c}</th>)}</tr>
         </thead>
         <tbody className="divide-y">
@@ -114,7 +116,7 @@ export function Json({ label, text }: { label: string; text: string }) {
   return (
     <section className="min-w-0 space-y-2" aria-label={label}>
       <div className="flex items-center justify-between">
-        <p className="font-semibold uppercase tracking-wider text-subtle-foreground">{label}</p>
+        <p className="font-semibold text-subtle-foreground">{label}</p>
         <span className="text-2xs text-subtle-foreground">{rows ? `${rows.length} row${rows.length === 1 ? "" : "s"}` : valid ? "Structured" : "Raw"}</span>
       </div>
       {rows ? <RowTable rows={rows} /> : valid ? (
@@ -187,10 +189,10 @@ export function LiveView({ runId, onRun, onOpenRun }: { runId: string | null; on
     };
     idRef.current = null;
     load(true);
-    const poll = setInterval(() => load(false), 3000);
+    const stopPolling = pollVisible(() => load(false), 3000);
     return () => {
       alive = false;
-      clearInterval(poll);
+      stopPolling();
     };
   }, [follow, runId]);
 
@@ -203,11 +205,11 @@ export function LiveView({ runId, onRun, onOpenRun }: { runId: string | null; on
           <IconTile icon={Radio} active={live} />
           <div className="min-w-0 flex-1">
             <h1 className="flex items-center gap-2 text-title font-semibold tracking-tight">
-              Live engineer
-              {live && <span className="flex items-center gap-1.5 rounded-full bg-signal-soft px-2 py-0.5 font-mono text-2xs text-signal"><span className="size-1.5 rounded-full bg-signal motion-safe:animate-pulse" aria-hidden />working now</span>}
+              Live activity
+              {live && <span className="flex items-center gap-1.5 rounded-full bg-signal-soft px-2 py-0.5 font-mono text-2xs text-signal"><span className="size-1.5 rounded-full bg-signal" aria-hidden />working now</span>}
             </h1>
             <p className="truncate text-xs text-subtle-foreground">
-              {follow ? (run ? (run.IsActive ? "Following the investigation as it happens" : "Last investigation · waiting for the next claim") : "L2 is idle · attaches when the next ticket is claimed") : "Replaying a recorded investigation"}
+              {follow ? (run ? (run.IsActive ? "Investigation in progress" : "Last investigation · waiting for the next claim") : "Waiting for the next ticket") : "Replaying a recorded investigation"}
             </p>
           </div>
           <Segmented

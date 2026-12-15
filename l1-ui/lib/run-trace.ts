@@ -59,9 +59,9 @@ export function timeline(data: RunTraceData): TraceStep[] {
     const start = starts.includes(type);
     const prior = !start && correlation ? pending.get(correlation) : undefined;
     const duration = Math.max(0, Number(e.DurationMs ?? usage(e).api_duration_ms) || 0);
-    const name = kind === "Worker" ? String(usage(e).profile_name || "Worker session")
+    const name = kind === "Worker" ? label(String(usage(e).profile_name || "Worker session").replace(/^l2-(jev-)?/, "").replaceAll("-", " "))
       : kind === "Model" ? e.Model || "Model request"
-      : kind === "Tool" ? e.ToolName || "Tool call" : label(e.ToolName || type);
+      : kind === "Tool" ? label((e.ToolName || "Tool call").replace(/^(xstudio|kanban)_/, "")) : label(e.ToolName || type);
     let state = type === "api_request_error" ? "Failed" as const : status(e.Status, e.ErrorMessage);
     if (type === "post_tool_call" && e.ResultJson && state !== "Blocked") {
       try {

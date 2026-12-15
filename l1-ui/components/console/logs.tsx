@@ -1,5 +1,7 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, CirclePause, FileJson2, ListTree, Radio, RefreshCw, Rows3, Search, Timer } from "lucide-react";
 import { toast } from "sonner";
@@ -134,8 +136,8 @@ export function LogsView() {
   }, [load]);
   useEffect(() => {
     if (!follow) return;
-    const id = setInterval(load, 2500);
-    return () => clearInterval(id);
+    const stopPolling = pollVisible(load, 2500);
+    return () => stopPolling();
   }, [follow, load]);
 
   const observer = data?.sources.find((s) => s.name === "Observer events");
@@ -196,18 +198,18 @@ export function LogsView() {
         {!data ? <div className="space-y-3"><Skeleton className="h-40" /><Skeleton className="h-80" /></div> : view === "scheduler" ? (
           <SchedulerRun records={(trace?.records ?? []).map((r) => r.data ?? {})} available={!!trace?.available} />
         ) : !observer?.available ? (
-          <Empty icon={<FileJson2 className="size-5" />} title="Observer log unavailable">The runtime could not read the observer JSONL inside WSL.</Empty>
+          <Empty icon={<FileJson2 className="size-5" />} title="Observer log unavailable">The runtime could not read the observer JSONL.</Empty>
         ) : (
           <>
             {runs.length > 0 && (
               <div className="flex flex-wrap gap-2" role="group" aria-label="Investigation runs">
-                {runs.slice(0, 8).map((r) => {
+                {runs.slice(0, 8).map((r, index) => {
                   const t = tickets[r.id];
                   return (
                     <button key={r.id} type="button" aria-pressed={r.id === runId} onClick={() => { setPickedRun(r.id); setOpen(null); }}
                       className={cn("rounded-xl border bg-canvas px-3 py-2 text-left hover:border-border-strong", r.id === runId && "border-signal bg-signal-soft/30")}>
                       <span className="flex items-center gap-2 text-xs">
-                        <span className="font-mono font-medium">{t ? ticketLabel(t) : r.id.slice(0, 8)}</span>
+                        <span className="font-mono font-medium">{t ? ticketLabel(t) : `Investigation ${index + 1}`}</span>
                         {r.failed > 0 && <span className="rounded bg-destructive-soft px-1 font-mono text-2xs text-destructive">{r.failed} failed</span>}
                       </span>
                       <span className="mt-0.5 block font-mono text-2xs text-subtle-foreground">{clockOf(r.start)} · {fmtMs(r.end - r.start)} · {r.events} events</span>
@@ -266,7 +268,7 @@ function RunPanel({ run, ticket, events, live, onPick }: { run: Run | null; tick
     tip: <>{clockText(e.atText)} · {e.actor}<br /><b>{e.title}</b>{e.ms != null ? ` · ${fmtMs(e.ms)}` : ""}{e.status === "failed" || e.status === "blocked" ? ` · ${STATUS_TEXT[e.status]}` : ""}{e.detail ? <><br /><span className="text-muted-foreground">{short(e.detail, 70)}</span></> : null}</>,
   }));
   return (
-    <Panel icon={Timer} title={run ? `Run ${ticket ? ticketLabel(ticket) : run.id.slice(0, 8)}` : "Recent activity"}
+    <Panel icon={Timer} title={run ? `Run ${ticket ? ticketLabel(ticket) : clockOf(run.start)}` : "Recent activity"}
       meta={run ? `${run.actors.filter((a) => a !== "System").join(" then ") || "System"} · ${clockOf(run.start)}–${clockOf(run.end)}` : "Events without a run"}
       actions={run ? <div className="flex items-center gap-3 text-xs">
         {live && <span className="text-signal">Live</span>}
@@ -325,7 +327,7 @@ function EventTable({ events, open, onToggle }: { events: Ev[]; open: string | n
                   <td className={cn("hidden truncate px-3 py-2 text-xs md:table-cell", bad ? "text-destructive" : "text-muted-foreground")} title={e.detail}>{e.detail}</td>
                   <td className="px-3 py-2">
                     <span className={cn("inline-flex items-center gap-1.5 text-xs", bad ? "text-destructive" : e.status === "running" ? "text-signal" : "text-muted-foreground")}>
-                      <span className={cn("size-1.5 rounded-full", e.status === "ok" ? "bg-signal" : e.status === "failed" ? "bg-destructive" : e.status === "blocked" ? "bg-warning" : e.status === "running" ? "bg-signal motion-safe:animate-pulse" : "bg-border-strong")} aria-hidden />
+                      <span className={cn("size-1.5 rounded-full", e.status === "ok" ? "bg-signal" : e.status === "failed" ? "bg-destructive" : e.status === "blocked" ? "bg-warning" : e.status === "running" ? "bg-signal" : "bg-border-strong")} aria-hidden />
                       {STATUS_TEXT[e.status]}
                     </span>
                   </td>
@@ -408,7 +410,7 @@ function SchedulerRun({ records, available }: { records: D[]; available: boolean
     }
   });
   const total = Math.max(1, ...spans.map((s) => s.end));
-  if (!available) return <Empty icon={<ListTree className="size-5" />} title="Harness trace unavailable">The call trace JSONL could not be read inside WSL.</Empty>;
+  if (!available) return <Empty icon={<ListTree className="size-5" />} title="Harness trace unavailable">The call trace JSONL could not be read.</Empty>;
   if (!rows.length) return <Empty icon={<ListTree className="size-5" />} title="No process traced">The harness has not written a call trace yet.</Empty>;
   return (
     <Panel icon={ListTree} title={str(rows[0].at).split(":")[0] || "Harness process"} meta={`Every function this harness process called · started ${clockText(str(rows[0].ts))} · process ${pid}`}

@@ -1,5 +1,7 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Home as HomeIcon, LogOut, MessageCircle, Moon, Sun, Ticket as TicketIcon } from "lucide-react";
 import { api, ApiError, type Session, type Ticket, type User, type WidgetConfig } from "@/lib/api";
@@ -8,8 +10,12 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, SearchInput, TooltipProvider } from "@/components/ui/primitives";
 import { Home } from "./home";
-import { Messages, Thread } from "./conversation";
-import { Tickets } from "./tickets";
+import dynamic from "next/dynamic";
+import { applyBrand, BrandMark } from "./brand";
+export { BrandMark } from "./brand";
+const Messages = dynamic(() => import("./conversation").then(m => m.Messages));
+const Thread = dynamic(() => import("./conversation").then(m => m.Thread));
+const Tickets = dynamic(() => import("./tickets").then(m => m.Tickets));
 
 export type Route = { tab: "home" } | { tab: "messages"; sessionId: string | null; draft?: string } | { tab: "tickets"; ticketId: string | null };
 
@@ -42,10 +48,6 @@ export const DEFAULT_CONFIG: WidgetConfig = {
   accent: "#4ceea8",
   suggestions: [],
 };
-
-export function applyBrand(accent?: string) {
-  if (accent && /^#[0-9a-f]{3,8}$/i.test(accent)) document.documentElement.style.setProperty("--brand", accent);
-}
 
 export function HelpdeskApp() {
   const [config, setConfig] = useState<WidgetConfig>(DEFAULT_CONFIG);
@@ -156,21 +158,6 @@ function SignIn({ config, onPick }: { config: WidgetConfig; onPick: (u: User) =>
   );
 }
 
-export function BrandMark({ name, compact }: { name: string; compact?: boolean }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="grid size-8 place-items-center rounded-lg bg-signal text-canvas">
-        <svg viewBox="0 0 24 24" className="size-4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-          <path d="M4 17c3-6 5-9 8-9s5 3 8 9" />
-          <path d="M8 21h8" />
-          <circle cx="12" cy="4" r="1.2" fill="currentColor" stroke="none" />
-        </svg>
-      </span>
-      {!compact && <span className="text-body font-semibold tracking-tight">{name}</span>}
-    </div>
-  );
-}
-
 // Deep links the embedding page can use: #/messages, #/messages/<id>, #/tickets, #/tickets/<id>
 function parseHash(): Route {
   if (typeof location === "undefined") return { tab: "home" };
@@ -223,10 +210,10 @@ function Workspace({ user, config, onSignOut, embed }: { user: User; config: Wid
 
   useEffect(() => {
     const first = setTimeout(refresh, 0);
-    const poll = setInterval(refresh, 30_000);
+    const stopPolling = pollVisible(refresh, 30_000);
     return () => {
       clearTimeout(first);
-      clearInterval(poll);
+      stopPolling();
     };
   }, [refresh]);
 

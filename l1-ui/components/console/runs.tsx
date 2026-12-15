@@ -28,7 +28,7 @@ export function Outcome({ type, active, short }: { type: string | null; active?:
   if (active)
     return (
       <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md bg-signal-soft px-2 text-xs font-medium text-signal">
-        <Radio className="size-3 motion-safe:animate-pulse" aria-hidden /> Working
+        <Radio className="size-3" aria-hidden /> Working
       </span>
     );
   const label = outcomeLabel(type);
@@ -43,7 +43,7 @@ export function RunsView({ runId, onSelect, onLive, onOpenTicket, onOpenL3 }: { 
   const drawerOpen = !runId || collapsedRunId !== runId;
 
   useEffect(() => {
-    const t = setTimeout(() => ops.runs(q || undefined).then(setRuns).catch((e: Error) => toast.error(e.message)), 200);
+    const t = setTimeout(() => ops.runs(q || undefined).then(setRuns).catch((e: Error) => toast.error(e.message)), q ? 180 : 0);
     return () => clearTimeout(t);
   }, [q]);
 
@@ -58,7 +58,7 @@ export function RunsView({ runId, onSelect, onLive, onOpenTicket, onOpenL3 }: { 
     <div className="flex min-h-0 flex-1">
       <section aria-label="L2 investigations" className={cn("flex min-h-0 w-full flex-col border-r bg-canvas lg:w-96 lg:shrink-0", runId && "hidden", drawerOpen && "lg:flex", !drawerOpen && "lg:hidden")}>
         <div className="space-y-2 border-b px-3 py-3">
-          <PageTitle icon={Bot} title="L2 investigations" meta={runs ? `${runs.length} runs · newest first` : "loading"}>
+          <PageTitle icon={Bot} title="Investigations" meta={runs ? `${runs.length} runs · newest first` : "loading"}>
           </PageTitle>
           <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, subject or route" aria-label="Search runs" />
           <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by outcome">
@@ -147,7 +147,7 @@ function RunWorkspace({ id, onBack, onLive, onOpenTicket, onOpenL3, drawerOpen, 
               <span>Claimed {when(run.ClaimedOn)}</span>
               <span className="tabular-nums">{run.IsActive ? "Running for" : "Took"} {duration(run.Seconds)}</span>
               {run.JevReviewDecision && <span>Jev review {outcomeLabel(run.JevReviewDecision)}{run.JevReviewConfidence != null ? ` · ${Math.round(run.JevReviewConfidence * 100)}%` : ""}</span>}
-              {run.LocalModelPurpose && <span>Local model used for {human(run.LocalModelPurpose).toLowerCase()}</span>}
+              {run.LocalModelPurpose && <span>Model used for {human(run.LocalModelPurpose).toLowerCase()}</span>}
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -188,7 +188,7 @@ function RunWorkspace({ id, onBack, onLive, onOpenTicket, onOpenL3, drawerOpen, 
           run.SqlActionList?.length ? (
             <div className="overflow-x-auto p-4 lg:p-6">
               <table className="w-full min-w-160 text-meta">
-                <thead className="text-left text-2xs uppercase tracking-wider text-subtle-foreground">
+                <thead className="text-left text-2xs text-subtle-foreground">
                   <tr>{["#", "Object", "Purpose", "Rows", "Status", "Time"].map((h) => <th key={h} className="px-2 py-2 font-semibold">{h}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y">
@@ -234,7 +234,7 @@ function RunStory({ run, onLive, onOpenTicket, onOpenL3, onHow }: { run: Run; on
     : run.RequiresUserInput
       ? { text: `Waiting for ${run.FirstLastName ?? "the requester"} to answer the question in the reply.`, tone: "warn" as const }
       : run.EscalateToL3
-        ? { text: "With L3 people: someone needs to pick it up and act on the findings.", tone: "warn" as const }
+        ? { text: "A specialist needs to review the findings.", tone: "warn" as const }
         : run.IsResolved
           ? { text: "Resolved. The ticket is closed unless the requester reports it again.", tone: "signal" as const }
           : run.ResponseType === "UPDATE"

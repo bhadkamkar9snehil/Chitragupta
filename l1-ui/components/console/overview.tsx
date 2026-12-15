@@ -1,5 +1,7 @@
 "use client";
 
+import { pollVisible } from "@/lib/poll";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ArrowRight, CalendarClock, Gauge, GitFork, Hourglass, Radio, Timer, Trophy } from "lucide-react";
 import { ops, type AttentionTicket, type Overview } from "@/lib/api";
@@ -41,8 +43,8 @@ export function OverviewView({ go }: { go: Go }) {
 
   useEffect(() => {
     refresh();
-    const poll = setInterval(refresh, 15_000);
-    return () => clearInterval(poll);
+    const stopPolling = pollVisible(refresh, 15_000);
+    return () => stopPolling();
   }, [refresh]);
 
   if (!data && error)
@@ -63,7 +65,7 @@ export function OverviewView({ go }: { go: Go }) {
         <header className="flex flex-wrap items-center gap-3">
           <IconTile icon={Gauge} />
           <div className="min-w-0 flex-1">
-            <h1 className="text-title font-semibold tracking-tight">Command centre</h1>
+            <h1 className="text-title font-semibold tracking-tight">Overview</h1>
             <p className="text-xs text-subtle-foreground">L1 assistant, L2 engineer and L3 people · refreshes every 15 s</p>
           </div>
           {data && error && <p role="status" className="text-xs text-warning">Refresh failed · showing the last data</p>}
@@ -144,7 +146,7 @@ function FlowPanel({ data, go, className }: PanelProps) {
   );
 }
 
-// ---------- Live engineer ----------
+// ---------- Live activity ----------
 
 function LivePanel({ data, now, go, className }: PanelProps) {
   const c = data?.counts;
@@ -160,14 +162,14 @@ function LivePanel({ data, now, go, className }: PanelProps) {
     };
   });
   return (
-    <Panel icon={Radio} title="Live engineer" meta={!data ? undefined : live ? "investigating now" : c?.LastClaimOn ? `idle · last claim ${ago(c.LastClaimOn)}` : "idle"} className={className}
+    <Panel icon={Radio} title="Live activity" meta={!data ? undefined : live ? "investigating now" : c?.LastClaimOn ? `idle · last claim ${ago(c.LastClaimOn)}` : "idle"} className={className}
       actions={<Button size="sm" variant="ghost" onClick={go.live}>{live ? "Watch" : "Replay"} <ArrowRight /></Button>}>
       {!data || !c ? <Skeleton className="h-72" /> : (
         <div className="flex h-full flex-col gap-4">
           <ModelServer sample={data.lmStudio} />
           {live ? (
             <button onClick={go.live} className="rounded-xl border border-signal/40 bg-signal-soft/40 p-3 text-left hover:border-signal">
-              <p className="flex items-center gap-2 text-xs text-signal"><span className="size-2 rounded-full bg-signal motion-safe:animate-pulse" aria-hidden /><span className="font-mono">{ticketLabel(live.TicketNo)}</span> · claimed {ago(live.ClaimedOn)}</p>
+              <p className="flex items-center gap-2 text-xs text-signal"><span className="size-2 rounded-full bg-signal" aria-hidden /><span className="font-mono">{ticketLabel(live.TicketNo)}</span> · claimed {ago(live.ClaimedOn)}</p>
               <p className="mt-1 line-clamp-2 text-sm font-medium">{live.BriefDetails}</p>
             </button>
           ) : (
