@@ -68,12 +68,12 @@ Preserve the core invariants unless the user explicitly asks to redesign them.
 Validate locally against the real environment; do not use GitHub Actions as proof of live correctness.
 
 ```bash
-python -m unittest -v Model_Bench/test_l2_pipeline_runtime.py
+python build/quick.py
 python Model_Bench/benchmark_l2_performance.py --hours 2   # live health; extend it, do not write ad hoc scripts
 build\stage\engine\python\python.exe build\stage\engine\app\Model_Bench\l2_pipeline_runtime.py status
 ```
 
-Console changes: `npx tsc --noEmit` and `npx eslint components lib` in `l1-ui/`, then check the screens at 1600, 768 and 375 px against real tickets (`AGENTS.md` §19).
+Follow `AGENTS.md` §§15 and 19 for focused checks, production builds and release verification.
 
 ## Historical material
 

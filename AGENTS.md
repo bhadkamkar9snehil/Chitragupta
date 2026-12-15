@@ -504,13 +504,13 @@ The generated install currently concatenates these nine source files in numeric 
 
 ## 15. Local validation, not GitHub Actions
 
-This pipeline depends on the real Windows engine, SQL card board, SQL Server and LM Studio environment. Validate locally.
+Use `python build/quick.py` from the repo root before committing. It selects checks for the working tree, including staged and new files. Use `--build` when the web export is needed and `--base <revision>` for committed work. For releases or broad cross-layer changes, use `--full` once. Do not repeat checks already covered. Test the changed behavior directly when the selected checks cannot prove it. Use live services only for the integration being validated.
 
 Useful commands:
 
 ```powershell
 # Fast edit/test loop
-python -m unittest -v Model_Bench/test_l2_pipeline_runtime.py
+python build/quick.py
 
 # Live health (the one diagnostic: outcomes, tool failures, small-model waste,
 # card sizes vs spill threshold, lifecycle invariants). Exit 1 if an invariant breaks.
@@ -542,7 +542,7 @@ a ticket — that bypasses the scout's WIP/lifecycle gate.
 ### Agent habits that cost time (2026-10-01 session; do not repeat)
 
 - **Read the doc or the code before running or asserting.** README "Gotchas" already named the Tailscale SQL address; `engine.py` already said `drain_and_summarize.py` is a one-shot job. Both were guessed instead.
-- **The engine runs `build\stage\engine\app`, a copy.** After editing `Model_Bench/`, copy it in (`robocopy` as `build\build.ps1` line 42 does, not a full rebuild, which wipes the running stage) and restart the engine. A fix not in the stage is not live.
+- **The engine runs `build\stage\engine\app`, a copy.** For a deployment, copy changed worker files using the application step from `build\build.ps1` and restart the engine. A fix outside the stage is not live.
 - **Never match processes by a path regex alone.** The restart-loop wrapper's command line contains `engine.py`, so killing "engine.py" kills the loop and the engine stays down. Stop the python process only, or rerun `build\dev-start.ps1`, which is idempotent.
 - **Restarting the engine leaves its `gbrain.exe` child orphaned**, still holding the single-process PGLite database. The new engine's GBrain then crash-loops (`exited with 1; restarting in 5s` in `engine.log`) and investigations lose the knowledge index. After stopping the engine, stop `gbrain.exe` whose parent no longer exists, before starting it again.
 - **Never print `C:\ProgramData\Chitragupta\chitragupta.json`** (plaintext SQL password and API keys). Read single keys, not the file.
@@ -554,7 +554,7 @@ a ticket — that bypasses the scout's WIP/lifecycle gate.
 
 `deploy/` holds the artifacts the engine ships and reads: `engine.json`, worker prompts, skills, the typed-tool and trace plugin manifests, the workflow binding and the GBrain schema pack. `build/build.ps1` stages them into the installer payload.
 
-After changing a worker prompt, `engine.json`, a skill or a plugin, rebuild the payload with `build\build.ps1` and restart the engine; the engine runs the staged copy, not the working tree. Inspect the `deploy/` diff before committing. A fresh install must not be able to come up without the typed investigation and trace boundaries (`xstudio-l2-tools`, `xstudio-l2-trace`). Jev network work is harness-owned and remains out-of-band from the trace hook.
+Inspect the `deploy/` diff before committing. For a requested rollout, update the staged copy and restart the affected service. Reserve `build\build.ps1` for installer payloads. A fresh install must include the typed investigation and trace boundaries (`xstudio-l2-tools`, `xstudio-l2-trace`). Jev network work is harness-owned and remains out-of-band from the trace hook.
 
 `Model_Bench/deploy_l2_pipeline_runtime.sh`, `patch_profile_config.py`, `patch_tool_search_off.py`, `patch_l2_worker_budget.py` and `validate_l2_pipeline_local.sh` are the retired WSL deploy path; do not use them. Port or delete them when touched.
 
@@ -654,8 +654,6 @@ Stop the running `L1Api` before rebuilding after editing `L1/api/*.cs` (the exe 
 - Console reads go through `Db.H` (SELECTs read uncommitted so they never queue behind L2 writes, deadlock victims retry once); writes go through `Db.Exec` and are never retried.
 
 **Verify a UI change**
-1. `npx tsc --noEmit` and `npx eslint components lib` in `l1-ui/`.
-2. `impeccable detect` on the changed files.
-3. Raise a few real tickets through the L1 chat and watch them move through L1, L2 and L3 in the browser at the three widths. Screenshots of the pane can time out; measure the DOM when they do.
+Use §15 and inspect the affected interaction. Check the three widths for responsive changes. Do not create live tickets for routine UI verification.
 
 Open point `REPLY-001` (`Knowledge/PENDING_POINTS.md`): trace where internal review text in an L3 escalation reply comes from.

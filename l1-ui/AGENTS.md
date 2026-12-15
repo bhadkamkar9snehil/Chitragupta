@@ -75,9 +75,4 @@ critique rather than pretending visual verification occurred.
 
 Validation is local/manual only. Do **not** add GitHub Actions.
 
-After changes in this directory run:
-
-```bash
-npm run check
-npm run build
-```
+Follow the root `AGENTS.md` §§15 and 19. From the repo root use `python build/quick.py` for edits or append `--build` for the web export. Next.js already type-checks the production build.

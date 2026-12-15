@@ -160,7 +160,8 @@ def test_http_probe_and_continuation(protocol, monkeypatch):
             self.end_headers()
             self.wfile.write(json.dumps(reply).encode())
     server = HTTPServer(("127.0.0.1", 0), Endpoint)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    # shutdown() waits for the next poll. The default costs half a second per protocol.
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     monkeypatch.setenv("TEST_WORKER_TOKEN", "fixture")
     cfg = {"protocol": protocol, "model": "example", "base_url": f"http://127.0.0.1:{server.server_port}/v1",

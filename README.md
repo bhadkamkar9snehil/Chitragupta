@@ -419,7 +419,7 @@ See [Windows installation](docs/install-windows.md) for prerequisites, configura
 
 ### Run it without installing
 
-`build\dev-start.ps1 [-Open]` starts the API and the engine from `build\stage`, each in a small restart loop, and opens the console. The engine runs the staged **copy** of `Model_Bench`, so edits are live only after `build\build.ps1` and an engine restart. Nothing starts at logon unless you register `dev-start.ps1` as a scheduled task yourself.
+`build\dev-start.ps1 [-Open]` starts the API and engine from `build\stage` and optionally opens the console. For a worker deployment, update the staged copy of `Model_Bench` and restart the engine. Use `build\build.ps1` for a complete installer payload.
 
 When the installed engine service exists, this script opens the installed console instead of starting development processes. Never run two engines against the same Helpdesk database.
 
@@ -447,13 +447,20 @@ python Model_Bench/benchmark_l2_performance.py --hours 2     # the one live-heal
 build\stage\engine\python\python.exe build\stage\engine\app\Model_Bench\l2_pipeline_runtime.py status
 ```
 
-**Validate before deploying** (locally, against the real environment; GitHub Actions is not proof of live correctness):
+**Development loop** from the repository root, with dependencies installed. Choose one command per change.
 
 ```powershell
-python -m unittest -v Model_Bench/test_l2_pipeline_runtime.py
-npm --prefix l1-ui run check; npm --prefix l1-ui run build
-python Model_Bench/e2e/run_world.py                           # the GBrain retrieval cases
+python build/quick.py                  # Check uncommitted edits
+python build/quick.py --build          # Export a changed UI to l1-ui/out
+python build/quick.py --base HEAD~1    # Include the last commit
+python build/quick.py --full           # Release check including the offline browser smoke
 ```
+
+The runner checks staged, unstaged and untracked files. It runs independent checks together.
+UI edits use incremental TypeScript checks and cached lint on touched sources. A production
+export replaces the TypeScript check. API edits build the API. Worker changes use focused
+tests when mapped and the offline suite for shared or unknown code. The full check needs
+Playwright and Chromium. Packaging, service restarts and live cases are separate operations.
 
 **Restart the engine:** restart the `Chitragupta Engine` service (under `dev-start.ps1`, end the engine process and its loop starts it again).
 
